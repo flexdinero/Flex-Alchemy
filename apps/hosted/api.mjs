@@ -11,7 +11,7 @@ const style = await readFile(new URL('../local/style.css', import.meta.url), 'ut
 
 const id = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}';
 const projects = new RegExp('^/api/workspaces/(' + id + ')/projects$');
-const workspaceRoute = new RegExp('^/workspaces/(' + id + ')(/export|/activity|/team|/team/grant|/team/invitations|/knowledge|/settings/audit|/reviews|/projects/new)?$');
+const workspaceRoute = new RegExp('^/workspaces/(' + id + ')(/export|/activity|/team|/team/grant|/team/invitations|/knowledge|/settings|/settings/audit|/reviews|/projects/new)?$');
 const invitationRoute = new RegExp('^/invite/(' + id + ')$');
 const accountIdPattern = new RegExp('^' + id + '$');
 const appearanceOptions = { dark: 'Dark', light: 'Light', system: 'Match system' };
@@ -82,6 +82,7 @@ function navigation(path, workspace = null, signedIn = false) {
 <nav aria-label="Main navigation">${link('/', 'Workspaces')}
 ${base ? link(base, 'Projects') + link(base + '/activity', 'Activity') + link(base + '/knowledge', 'Knowledge') + link(base + '/reviews', 'Workspace reviews') : ''}
 ${workspace?.role === 'owner' ? link(base + '/team', 'Team access') : ''}
+${base ? link(base + '/settings', 'Settings') : ''}
 ${signedIn ? link('/account', 'Account') : ''}${link('/access-help', 'Access help')}</nav></aside>`;
 }
 
@@ -351,6 +352,15 @@ ${message ? `<p role="alert">${escapeHtml(message)}</p>` : ''}
         const back = '<a href="/">All workspaces</a>';
         if (!workspace) return page(back + '<h2>Workspace unavailable</h2>', 404);
         navigationWorkspace = workspace;
+        if (workspaceMatch[2] === '/settings') {
+          if (request.method !== 'GET') return reply(405, { error: 'Use GET to view workspace settings' }, { Allow: 'GET' });
+          const base = '/workspaces/' + workspace.id;
+          return page(`<h2>Settings for ${escapeHtml(workspace.name)}</h2>
+<section><h3>Your account</h3><p><a href="/account">Account and sessions</a> · <a href="/preferences">Appearance preferences</a> · <a href="/account/invitations">Your workspace invitations</a></p></section>
+<section><h3>Workspace data</h3><p><a href="${base}/export">Download workspace handoff (JSON)</a></p><p>The handoff includes projects, missions, reviews, and saved verification records accessible to your account.</p></section>
+${workspace.role === 'owner' ? `<section><h3>Team and access</h3><p><a href="${base}/team">Manage team access</a> · <a href="${base}/team/invitations">Manage invitations</a></p>
+<p><a href="${base}/settings/audit?view=access">Access revocation history</a> · <a href="${base}/settings/audit">Knowledge audit history</a></p></section>` : '<p>Workspace owners manage team access and audit history.</p>'}`);
+        }
         if (workspaceMatch[2] === '/settings/audit') {
           const base = '/workspaces/' + workspace.id;
           const back = `<a href="${base}/knowledge">Back to knowledge</a>`;

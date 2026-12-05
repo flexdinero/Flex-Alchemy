@@ -144,7 +144,10 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(workspace, { waitUntil: 'domcontentloaded' });
     await audit('Workspace at 1440 px');
-    await page.getByRole('link', { name: 'Team access', exact: true }).click();
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('heading', { name: 'Settings for Browser verification workspace' }).waitFor();
+    await audit('Workspace settings at 1440 px');
+    await page.getByRole('link', { name: 'Manage team access', exact: true }).click();
     await audit('Team access at 1440 px');
     await page.getByRole('link', { name: 'Account', exact: true }).click();
     await page.getByRole('link', { name: 'Appearance preferences', exact: true }).click();

@@ -71,6 +71,8 @@ Routes below use W for the workspace path and P for the project path. Existing r
 
 ## Governance and support
 
+The implemented workspace Settings page links to account sessions, appearance, the invitation inbox, and the workspace JSON handoff. Owners also have team management and audit history links. Billing, integration management, and API key workflows remain in the target scope.
+
 | Screen | Entry and exit | Components and actions | Recovery and proof |
 |---|---|---|---|
 | Knowledge W/knowledge and W/knowledge/:id | Workspace or mission citation | Search, filters, quality, claims, source lineage, rights, freshness, contradictions | Unreviewed and revoked sources stay out of active retrieval; show historical citations to authorized reviewers |

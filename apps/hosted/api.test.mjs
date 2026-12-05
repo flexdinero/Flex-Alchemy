@@ -174,6 +174,14 @@ test('hosted intake derives identity from a real expiring database session', asy
     assert.equal((await request(projectPagePath, outsider)).status, 404);
     assert.equal((await request(projectPagePath)).status, 303);
     assert.equal((await request(workspacePath, outsider)).status, 404);
+    const settingsPath = workspacePath + '/settings';
+    const memberSettings = await (await request(settingsPath, viewer)).text();
+    assert.match(memberSettings, /Settings for Workspace/);
+    assert.ok(memberSettings.includes('href="' + workspacePath + '/export"'));
+    assert.doesNotMatch(memberSettings, /Manage team access/);
+    assert.match(await (await request(settingsPath, owner)).text(), /Manage team access/);
+    assert.equal((await request(settingsPath, outsider)).status, 404);
+    assert.equal((await request(settingsPath)).status, 303);
     assert.equal((await request(workspacePath)).status, 303);
     assert.equal((await request('/api/workspaces', 'a'.repeat(43))).status, 401);
     await db.exec(await readFile(new URL('../../db/migrations/014_catalog_receipt_input.sql', import.meta.url), 'utf8'));
