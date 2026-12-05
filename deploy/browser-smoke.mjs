@@ -150,7 +150,10 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     await page.getByRole('link', { name: 'Appearance preferences', exact: true }).click();
     const theme = page.getByLabel('Color theme');
     await theme.selectOption('light');
+    const appearanceSave = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/preferences');
     await page.getByRole('button', { name: 'Save appearance' }).click();
+    assert.equal((await appearanceSave).status(), 303, await page.locator('main').innerText());
     await page.getByRole('status').filter({ hasText: 'Appearance saved.' }).waitFor();
     assert.equal(await page.locator('body').getAttribute('data-theme'), 'light');
     assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor), 'rgb(245, 246, 241)');
