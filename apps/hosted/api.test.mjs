@@ -449,6 +449,15 @@ test('hosted intake derives identity from a real expiring database session', asy
       assert.equal((await visit(runsPath, reviewerForm, runBody)).status, 303);
       assert.equal((await visit(runsPath, reviewerForm, runBody)).status, 303);
       assert.match((await visit(runsPath, viewerHeaders)).body, /<strong>queued<\/strong>/);
+      const projectRuns = projectPage + '/runs';
+      const queuedIndex = await visit(projectRuns + '?state=queued', viewerHeaders);
+      assert.equal(queuedIndex.status, 200);
+      assert.ok(queuedIndex.body.includes('&amp;run=' + runId));
+      assert.match(queuedIndex.body, /Queued · Commit/);
+      assert.match((await visit(projectRuns + '?state=failed', viewerHeaders)).body, /No Node test runs match/);
+      assert.equal((await visit(projectRuns + '?state=invalid', viewerHeaders)).status, 400);
+      assert.equal((await request(projectRuns, outsider)).status, 404);
+      assert.equal((await visit(projectRuns, reviewerForm, 'action=queue')).status, 405);
       await db.exec('SET ROLE alchemy_run_client');
       try {
         const { rows: [claimed] } = await db.query('SELECT * FROM alchemy.claim_archive_test_run()');

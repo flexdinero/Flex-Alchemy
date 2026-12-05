@@ -80,6 +80,15 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     await page.reload();
     await page.getByRole('heading', { name: 'Browser verification project' }).waitFor();
     await audit('Project at 320 px');
+    const projectUrl = page.url();
+    await page.getByRole('link', { name: 'Runs', exact: true }).click();
+    await page.getByRole('heading', { name: 'Runs for Browser verification project' }).waitFor();
+    await page.getByText('No Node test runs match this filter.', { exact: true }).waitFor();
+    await page.getByLabel('Run state').selectOption('queued');
+    await page.getByRole('button', { name: 'Filter runs', exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.get('state'), 'queued');
+    await audit('Project runs at 320 px');
+    await page.goto(projectUrl);
     await page.getByRole('link', { name: 'New mission', exact: true }).click();
     await page.getByLabel('Title', { exact: true }).fill('Review source catalog');
     await page.getByLabel('Goal', { exact: true }).fill('Verify the structure of the deployed source catalog.');

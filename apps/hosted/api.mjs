@@ -24,7 +24,7 @@ const repositoryPreview = (path, name, commit, directory = '', offset = 0) => pa
   + new URLSearchParams({ repository: name, commit, ...(directory ? { directory } : {}), ...(offset ? { offset: String(offset) } : {}) });
 const repositoryFilePreview = (path, name, commit, directory, file, offset) =>
   repositoryPreview(path, name, commit, directory, offset) + '&' + new URLSearchParams({ file });
-const projectRoute = new RegExp('^/workspaces/(' + id + ')/projects/(' + id + ')(/export|/evidence|/reviews|/plans|/decisions|/edit|/delete|/missions/new|/missions|/repository|/releases)?$');
+const projectRoute = new RegExp('^/workspaces/(' + id + ')/projects/(' + id + ')(/export|/evidence|/reviews|/plans|/decisions|/edit|/delete|/missions/new|/missions|/repository|/releases|/runs)?$');
 const missions = new RegExp('^/api/workspaces/(' + id + ')/projects/(' + id + ')/missions$');
 const reviewRoute = new RegExp('^/workspaces/(' + id + ')/projects/(' + id + ')/missions/(' + id + ')(/export|/sources|/verification|/revise|/plan)?$');
 const decisionLabel = decision => decision === 'accepted' ? 'Accepted by reviewer' : 'Changes requested';
@@ -87,7 +87,7 @@ ${signedIn ? link('/account', 'Account') : ''}${link('/access-help', 'Access hel
 
 function projectNavigation(path, project) {
   const destinations = [
-    ['', 'Overview'], ['/missions', 'Missions'], ['/plans', 'Plans'], ['/decisions', 'Plan decisions'], ['/reviews', 'Pending reviews'], ['/evidence', 'Evidence'], ['/repository', 'Repository'], ['/releases', 'Releases'],
+    ['', 'Overview'], ['/missions', 'Missions'], ['/plans', 'Plans'], ['/runs', 'Runs'], ['/decisions', 'Plan decisions'], ['/reviews', 'Pending reviews'], ['/evidence', 'Evidence'], ['/repository', 'Repository'], ['/releases', 'Releases'],
   ];
   const activePath = path.startsWith(project.path + '/missions/') ? project.path + '/missions' : path;
   const links = destinations.map(([suffix, label]) => {
@@ -1045,6 +1045,26 @@ ${canReview ? `<section><h3>Record a decision</h3><p><a href="${url.pathname}/re
         if (!project) return page('<a href="/">All workspaces</a><h2>Project unavailable</h2>', 404);
         navigationWorkspace = { id: workspaceId, role: project.role };
         navigationProject = { path: `/workspaces/${workspaceId}/projects/${projectId}`, name: project.name };
+        if (action === '/runs') {
+          if (request.method !== 'GET') return reply(405, { error: 'Use GET to view runs' }, { Allow: 'GET' });
+          const states = { '': 'All states', queued: 'Queued', running: 'Running', finished: 'Finished', failed: 'Failed' };
+          const state = url.searchParams.get('state') ?? '';
+          if (!Object.hasOwn(states, state)) return page('<h2>Choose a valid run state</h2>', 400);
+          const runs = await workspaces.projectTestRuns(actor, workspaceId, projectId, state || null);
+          const items = runs.map(run => {
+            const detail = repositoryPreview(navigationProject.path + '/repository',
+              run.owner_name + '/' + run.repository_name, run.commit_sha) + '&archive=runs&run=' + run.id;
+            return `<li><a href="${escapeHtml(detail)}">${escapeHtml(run.owner_name + '/' + run.repository_name)}</a>
+<p>${states[run.state]} · Commit <code>${run.commit_sha}</code></p>
+<p>Requested ${new Date(run.requested_at).toISOString()}${run.finished_at ? ' · Finished ' + new Date(run.finished_at).toISOString() : ''}</p></li>`;
+          });
+          return page(`<h2>Runs for ${escapeHtml(project.name)}</h2>
+<p>Showing up to 50 recent Node test runs. Open a run to inspect its result.</p>
+<form method="get"><label for="run-state">Run state</label><select id="run-state" name="state">
+${Object.entries(states).map(([value, label]) => `<option value="${value}"${value === state ? ' selected' : ''}>${label}</option>`).join('')}</select> <button>Filter runs</button></form>
+${items.length ? '<ol>' + items.join('') + '</ol>' : '<p>No Node test runs match this filter.</p>'}
+<p><a href="${navigationProject.path}/repository">Open repository archives to queue Node tests</a></p>`);
+        }
         if (action === '/releases') {
           const releasePath = url.pathname;
           const back = `<a href="${releasePath}">Back to release candidates</a>`;

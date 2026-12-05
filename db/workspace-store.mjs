@@ -234,6 +234,14 @@ export function workspaceStore(pool) {
         [workspaceId, projectId, source.owner, source.repository, source.commit, runId])
       ).rows);
     },
+    projectTestRuns(actorId, workspaceId, projectId, state) {
+      return asActor(actorId, async client => (
+        await client.query(`SELECT id, owner_name, repository_name, commit_sha, state, requested_at, finished_at
+          FROM alchemy.archive_test_runs WHERE workspace_id = $1 AND project_id = $2
+          AND ($3::text IS NULL OR state = $3)
+          ORDER BY requested_at DESC, id LIMIT 50`, [workspaceId, projectId, state])
+      ).rows);
+    },
     queueArchiveTestRun(actorId, workspaceId, projectId, source, runId) {
       return asActor(actorId, client => client.query(`INSERT INTO alchemy.archive_test_runs
         (id, workspace_id, project_id, owner_name, repository_name, commit_sha, requested_by)
