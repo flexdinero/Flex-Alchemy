@@ -145,6 +145,14 @@ test('hosted intake derives identity from a real expiring database session', asy
     const accessHelp = await request('/access-help');
     assert.equal(accessHelp.status, 200);
     assert.match(await accessHelp.text(), /Signed in with no workspace/);
+    const help = await request('/help');
+    assert.equal(help.status, 200);
+    const helpBody = await help.text();
+    assert.match(helpBody, /<title>Help \| Flex Alchemy<\/title>/);
+    assert.match(helpBody, /How Flex Alchemy works/);
+    assert.match(helpBody, /href="\/account"/);
+    assert.match(helpBody, /href="\/access-help"/);
+    assert.match(helpBody, /aria-current="page"/);
     assert.match(await (await request('/', outsider)).text(), /href="\/access-help"/);
     assert.equal((await request(path, editor, input, 'https://different.example')).status, 403);
     assert.equal((await request(path, editor, { ...input, actorId: actor })).status, 400);
@@ -232,6 +240,7 @@ test('hosted intake derives identity from a real expiring database session', asy
     assert.match(await (await request(workspacePath, owner)).text(), /Team access/);
     const workspaceNavigation = await (await request(workspacePath, viewer)).text();
     assert.match(workspaceNavigation, /aria-label="Main navigation"/);
+    assert.ok(workspaceNavigation.includes('href="/help"'));
     assert.ok(workspaceNavigation.includes('href="' + workspacePath + '" aria-current="page"'));
     assert.ok(workspaceNavigation.includes('href="' + workspacePath + '/activity"'));
     assert.ok(!workspaceNavigation.includes('href="' + teamPath + '"'));

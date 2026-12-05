@@ -86,7 +86,7 @@ The implemented workspace Settings page links to account sessions, appearance, t
 | Data W/settings/data | Settings and export actions | Scoped exports, manifests, redaction, retention, deletion and restore status | Show partial records and recovery steps; confirm destructive effects and preserve permitted audit trail |
 | Export review W/settings/data | Owner opens Settings | List projects in the JSON handoff, describe included records and exclusions, download the workspace handoff | Viewers and Editors receive an access explanation. Other workspaces remain unavailable. Retention, deletion and restore remain in the target scope |
 | Audit W/settings/audit | Team or settings | Filter access, policy, grant and effect events; actor, target, time and outcome | Retain immutable history; apply explicit scope on export |
-| Help W/help and /help | Global navigation, sign-in and errors | Search help, plain-language glossary, accessible support handoff and case status | Preserve unsent support text; user confirms sharing context |
+| Help W/help and /help | Global navigation, sign-in and errors | Current bounded workflow guidance for source-catalog verification and configured Node test runs, plain-language glossary, accessible access-help handoff | Verified in hosted browser smoke at 320px with keyboard skip link, Help navigation, visible back link, and axe audit; broader search/support case status remains future scope |
 | Preferences /preferences | Account menu | Save Dark, Light or Match system and restore the account default. Motion and notification preferences remain separate | Persist theme across sessions; isolate preferences by account; follow the operating system in Match system mode |
 
 ## Interaction and API contract

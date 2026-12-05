@@ -83,7 +83,7 @@ function navigation(path, workspace = null, signedIn = false) {
 ${base ? link(base, 'Projects') + link(base + '/activity', 'Activity') + link(base + '/knowledge', 'Knowledge') + link(base + '/reviews', 'Workspace reviews') : ''}
 ${workspace?.role === 'owner' ? link(base + '/team', 'Team access') : ''}
 ${base ? link(base + '/settings', 'Settings') : ''}
-${signedIn ? link('/account', 'Account') : ''}${link('/access-help', 'Access help')}</nav></aside>`;
+${signedIn ? link('/account', 'Account') : ''}${link('/help', 'Help')}${link('/access-help', 'Access help')}</nav></aside>`;
 }
 
 function projectNavigation(path, project) {
@@ -103,7 +103,7 @@ function projectNavigation(path, project) {
 function homePage(content, status = 200, path = '/', workspace = null, project = null, signedIn = false, appearance = null) {
   const title = status === 404 ? 'Page unavailable' : status >= 500 ? 'Workspace unavailable'
     : project?.name ?? workspace?.name ?? (path === '/account' ? 'Account' : path === '/preferences' ? 'Preferences'
-      : path === '/access-help' ? 'Access help' : 'Workspaces');
+      : path === '/access-help' ? 'Access help' : path === '/help' ? 'Help' : 'Workspaces');
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} | Flex Alchemy</title>
 <link rel="stylesheet" href="/style.css"></head><body class="alchemy-workspace" data-theme="${escapeHtml(appearance ?? 'dark')}"><a class="skip" href="#main">Skip to content</a>
@@ -300,6 +300,14 @@ ${browserFlow ? `<p><a href="${escapeHtml(signInPath)}">Sign in</a></p>` : '<p>S
 ${browserFlow?.recoveryAvailable ? '<p><a href="/forgot-password">Recover your account</a></p>' : ''}
 <h3>Signed in with no workspace?</h3><p>Ask a workspace owner or administrator to check your membership and confirm which account to use.</p>
 ${browserFlow ? '<p><a href="/auth/sign-in">Try signing in again</a></p>' : ''}`);
+      }
+      if (request.method === 'GET' && url.pathname === '/help') {
+        return page(`<a href="/">Back to Workspaces</a><h2>How Flex Alchemy works</h2>
+<p>Flex Alchemy helps you define a project outcome, review the proposed work, and inspect evidence from the actual result. The current hosted workflow verifies a bounded source catalog and can queue configured Node test runs from a saved repository archive.</p>
+<h3>Start with your account</h3><p><a href="/account">Open Account</a> to see the workspaces available to this signed-in account and any invitations.</p>
+<h3>Move through a workspace</h3><p>Open a workspace from <a href="/">Workspaces</a>. Projects hold missions, plans, runs, decisions, evidence, and releases. Use Repository to inspect a saved archive and, when Node runs are configured, queue its tests. The workspace navigation shows only destinations available to your role.</p>
+<h3>Need access or sign-in recovery?</h3><p><a href="/access-help">Get workspace access</a> for provider recovery guidance or to ask an owner to confirm your membership. Recovery does not grant workspace access by itself.</p>
+<h3>Plain-language terms</h3><dl><dt>Mission</dt><dd>The outcome and acceptance criteria you want to verify.</dd><dt>Evidence</dt><dd>Saved results and source checks that support a decision.</dd><dt>Release</dt><dd>A reviewed project result prepared for a target environment.</dd></dl>`);
       }
       if (url.pathname === '/workspaces/new' && ['GET', 'POST'].includes(request.method)) {
         if (!actor) return signedOut();

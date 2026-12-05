@@ -59,6 +59,11 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     await page.keyboard.press('Enter');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'main');
     await audit('Public entry at 320 px');
+    await page.getByRole('link', { name: 'Help', exact: true }).click();
+    await page.getByRole('heading', { name: 'How Flex Alchemy works', exact: true }).waitFor();
+    await audit('Help at 320 px');
+    await page.getByRole('link', { name: 'Back to Workspaces', exact: true }).click();
+    await page.getByRole('heading', { name: 'Direct work and review the evidence', exact: true }).waitFor();
     await signIn(page);
     await page.getByRole('link', { name: 'Create a workspace' }).click();
     await page.getByRole('heading', { name: 'Create a workspace' }).waitFor();
