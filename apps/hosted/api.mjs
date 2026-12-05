@@ -11,7 +11,7 @@ const style = await readFile(new URL('../local/style.css', import.meta.url), 'ut
 
 const id = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}';
 const projects = new RegExp('^/api/workspaces/(' + id + ')/projects$');
-const workspaceRoute = new RegExp('^/workspaces/(' + id + ')(/export|/activity|/team|/team/grant|/team/invitations|/knowledge|/settings|/settings/audit|/reviews|/projects/new)?$');
+const workspaceRoute = new RegExp('^/workspaces/(' + id + ')(/export|/activity|/team|/team/grant|/team/invitations|/knowledge|/settings|/settings/data|/settings/audit|/reviews|/projects/new)?$');
 const invitationRoute = new RegExp('^/invite/(' + id + ')$');
 const accountIdPattern = new RegExp('^' + id + '$');
 const appearanceOptions = { dark: 'Dark', light: 'Light', system: 'Match system' };
@@ -357,9 +357,22 @@ ${message ? `<p role="alert">${escapeHtml(message)}</p>` : ''}
           const base = '/workspaces/' + workspace.id;
           return page(`<h2>Settings for ${escapeHtml(workspace.name)}</h2>
 <section><h3>Your account</h3><p><a href="/account">Account and sessions</a> · <a href="/preferences">Appearance preferences</a> · <a href="/account/invitations">Your workspace invitations</a></p></section>
-<section><h3>Workspace data</h3><p><a href="${base}/export">Download workspace handoff (JSON)</a></p><p>The handoff includes projects, missions, reviews, and saved verification records accessible to your account.</p></section>
+<section><h3>Workspace data</h3>${workspace.role === 'owner' ? `<p><a href="${base}/settings/data">Review workspace export</a></p>` : '<p>Workspace owners can export the workspace. Open an accessible project to download its handoff.</p>'}</section>
 ${workspace.role === 'owner' ? `<section><h3>Team and access</h3><p><a href="${base}/team">Manage team access</a> · <a href="${base}/team/invitations">Manage invitations</a></p>
 <p><a href="${base}/settings/audit?view=access">Access revocation history</a> · <a href="${base}/settings/audit">Knowledge audit history</a></p></section>` : '<p>Workspace owners manage team access and audit history.</p>'}`);
+        }
+        if (workspaceMatch[2] === '/settings/data') {
+          if (request.method !== 'GET') return reply(405, { error: 'Use GET to view workspace exports' }, { Allow: 'GET' });
+          const base = '/workspaces/' + workspace.id;
+          if (workspace.role !== 'owner') return page(`<h2>Workspace exports are available to owners</h2><a href="${base}/settings">Back to settings</a>`, 403);
+          const bundle = await workspaces.exportProjects(actor, workspace.id);
+          if (!bundle) return page('<h2>Workspace export unavailable</h2>', 404);
+          const projects = bundle.projects.map(project => `<li><a href="${base}/projects/${project.id}">${escapeHtml(project.name)}</a> · ${project.missions.length} missions</li>`);
+          return page(`<h2>Export ${escapeHtml(workspace.name)}</h2><p><a href="${base}/settings">Back to settings</a></p>
+<p>The JSON handoff includes project details, missions, revision history, work plans, review decisions, and source catalog verification records.</p>
+<p>Repository files, archive test runs, release records, team membership, and account credentials are outside this handoff. Use the repository and release screens to inspect their saved artifacts.</p>
+<h3>Included projects</h3>${projects.length ? '<ul>' + projects.join('') + '</ul>' : '<p>No projects to export yet. <a href="' + base + '/projects/new">Create a project</a>.</p>'}
+<p><a href="${base}/export">Download workspace handoff (JSON)</a></p>`);
         }
         if (workspaceMatch[2] === '/settings/audit') {
           const base = '/workspaces/' + workspace.id;

@@ -147,6 +147,11 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.getByRole('heading', { name: 'Settings for Browser verification workspace' }).waitFor();
     await audit('Workspace settings at 1440 px');
+    await page.getByRole('link', { name: 'Review workspace export', exact: true }).click();
+    await page.getByRole('heading', { name: 'Export Browser verification workspace' }).waitFor();
+    await page.getByRole('link', { name: 'Download workspace handoff (JSON)', exact: true }).waitFor();
+    await audit('Workspace export review at 1440 px');
+    await page.getByRole('link', { name: 'Back to settings', exact: true }).click();
     await page.getByRole('link', { name: 'Manage team access', exact: true }).click();
     await audit('Team access at 1440 px');
     await page.getByRole('link', { name: 'Account', exact: true }).click();

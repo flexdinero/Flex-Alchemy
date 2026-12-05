@@ -177,7 +177,8 @@ test('hosted intake derives identity from a real expiring database session', asy
     const settingsPath = workspacePath + '/settings';
     const memberSettings = await (await request(settingsPath, viewer)).text();
     assert.match(memberSettings, /Settings for Workspace/);
-    assert.ok(memberSettings.includes('href="' + workspacePath + '/export"'));
+    assert.ok(!memberSettings.includes('href="' + workspacePath + '/export"'));
+    assert.match(memberSettings, /Workspace owners can export/);
     assert.doesNotMatch(memberSettings, /Manage team access/);
     assert.match(await (await request(settingsPath, owner)).text(), /Manage team access/);
     assert.equal((await request(settingsPath, outsider)).status, 404);
@@ -834,6 +835,13 @@ test('hosted intake derives identity from a real expiring database session', asy
       assert.deepEqual(workspaceBundle.projects.map(item => item.name), ['New Project', 'Project']);
       assert.deepEqual(workspaceBundle.projects[0].missions, []);
       assert.deepEqual(workspaceBundle.projects[1].missions, projectBundle.missions);
+      const exportReview = await request(workspacePath + '/settings/data', owner);
+      assert.equal(exportReview.status, 200);
+      const exportReviewBody = await exportReview.text();
+      assert.match(exportReviewBody, /Repository files, archive test runs, release records/);
+      assert.ok(exportReviewBody.includes('href="' + workspacePath + '/export"'));
+      assert.equal((await request(workspacePath + '/settings/data', viewer)).status, 403);
+      assert.equal((await request(workspacePath + '/settings/data', outsider)).status, 404);
       const homeFeed = await (await request('/', viewer)).text();
       assert.match(homeFeed, /<h2>Recent activity<\/h2>/);
       assert.ok(homeFeed.includes('href="' + verification + '?receipt='));
