@@ -186,7 +186,10 @@ try {
   console.log('TLS proxy, real Keycloak sign-in, workspace creation, tenant denial, and sign-out passed.');
   if (argumentsList.includes('--browser')) {
     const { checkIdentityBrowser } = await import('./browser-smoke.mjs');
-    await checkIdentityBrowser({ origin, identityOrigin, ca: cert, password });
+    await checkIdentityBrowser({ origin, identityOrigin, ca: cert, password, async restartApp() {
+      docker(['restart', app]);
+      await eventually(async () => (await exchange(origin + '/health/ready', cert)).status === 200, 'application restart');
+    } });
   }
 } finally {
   for (const container of [app, keycloak, database, edge]) spawnSync('docker', ['stop', container], { timeout: 10_000 });

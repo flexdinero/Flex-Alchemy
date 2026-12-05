@@ -24,7 +24,7 @@ function leafPin(address, ca) {
   });
 }
 
-export async function checkIdentityBrowser({ origin, identityOrigin, ca, password }) {
+export async function checkIdentityBrowser({ origin, identityOrigin, ca, password, restartApp }) {
   const addresses = [origin, identityOrigin];
   const hosts = addresses.map(url => new URL(url).hostname);
   const pins = await Promise.all(addresses.map(address => leafPin(address, ca)));
@@ -122,8 +122,16 @@ export async function checkIdentityBrowser({ origin, identityOrigin, ca, passwor
     assert.deepEqual(evidence.receipt.failures, []);
     assert.match(evidence.receipt.catalog_sha256, /^[a-f0-9]{64}$/);
     assert.match(evidence.receipt.checker_sha256, /^[a-f0-9]{64}$/);
+    const savedReceiptUrl = page.url();
+    await restartApp();
     await page.reload();
     await page.getByRole('heading', { name: 'Passed', exact: true }).waitFor();
+    assert.equal(page.url(), savedReceiptUrl);
+    const recoveredDownload = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByRole('link', { name: 'Download receipt (JSON)' }).click();
+    const recovered = await recoveredDownload;
+    const recoveredEvidence = JSON.parse(await readFile(await recovered.path(), 'utf8'));
+    assert.deepEqual(recoveredEvidence.receipt, evidence.receipt);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(workspace, { waitUntil: 'domcontentloaded' });
     await audit('Workspace at 1440 px');
