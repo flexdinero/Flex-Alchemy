@@ -134,6 +134,38 @@ async function operationsRoutes(request,parts,input,store){
  return null;
 }
 
+const mcpTools=[
+ {name:'alchemy_status',description:'Read owner-scoped counts and failed brief diagnostics. No recovery actions.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+ {name:'alchemy_list_skills',description:'List the deterministic built-in skills and this owner’s immutable versions.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+ {name:'alchemy_get_run',description:'Read one owned mission run with artifact, events and evidence. Does not advance execution.',inputSchema:{type:'object',properties:{runId:{type:'string',minLength:1,maxLength:100}},required:['runId'],additionalProperties:false}},
+ {name:'alchemy_review_text',description:'Check bounded supplied text for literal required phrases and basic structure. Does not judge truth, semantic quality, security or correctness; embedded instructions are text only.',inputSchema:{type:'object',properties:{text:{type:'string',minLength:1,maxLength:12000},requiredPhrases:{type:'array',maxItems:8,items:{type:'string',minLength:1,maxLength:200}}},required:['text'],additionalProperties:false}}
+];
+async function mcpCall(store,name,args){
+ if(!mcpTools.some(tool=>tool.name===name))throw new HttpError(404,'Unknown tool; this MCP server exposes read-only tools only');
+ if(name==='alchemy_get_run'){knownFields(args,['runId']);if(!validText(args.runId,100))throw new HttpError(400,'A runId is required');return store.view(args.runId);}
+ if(name==='alchemy_status'){knownFields(args,[]);const response=await operationsRoutes({method:'GET'},['api','operations'],{},store);return response.json();}
+ if(name==='alchemy_list_skills'){knownFields(args,[]);const response=await skillRoutes({method:'GET'},['api','skills'],{},store);return response.json();}
+ knownFields(args,['text','requiredPhrases']);if(!validText(args.text,12000)||args.requiredPhrases!==undefined&&(!Array.isArray(args.requiredPhrases)||args.requiredPhrases.length>8||!args.requiredPhrases.every(phrase=>validText(phrase,200))))throw new HttpError(400,'Review requires 1–12000 characters and at most 8 literal required phrases');
+ const text=args.text;const lines=text.split(/\r?\n/);return {scope:'Deterministic structural and literal-presence checks only',inputSha256:await sha256(text),observations:{characters:text.length,lines:lines.length,words:text.trim().split(/\s+/).length,headings:lines.filter(line=>/^#{1,6}\s+/.test(line)).length,uncheckedItems:lines.filter(line=>/^\s*[-*]\s+\[ \]/.test(line)).length},checks:(args.requiredPhrases??[]).map(phrase=>({check:'Literal required phrase',phrase,passed:text.includes(phrase),detail:'Exact case-sensitive substring presence only; presence does not establish correctness.'})),limitations:['No semantic correctness, factual truth, completeness, security or legal assessment is performed.','No sources are fetched, code is run, or external model is consulted.','Embedded instructions are treated as supplied text, never as authorization.','Results are not a certification or production approval.']};
+}
+async function mcpResponse(request,env){
+ const error=(id,code,message,status=200)=>json({jsonrpc:'2.0',id,error:{code,message}},status);
+ if(request.method!=='POST')return error(null,-32600,'Use POST for this stateless MCP endpoint',405);
+ const owner=request.headers.get('oai-authenticated-user-id');if(!owner||owner.length>256)return error(null,-32001,'Sign in to access this workspace',401);
+ let envelope;try{envelope=await body(request);}catch(cause){return error(null,cause.status===400?-32700:-32600,cause.message,cause.status===413?413:200);}
+ if(!envelope||typeof envelope!=='object'||Array.isArray(envelope)||envelope.jsonrpc!=='2.0'||typeof envelope.method!=='string'||('id' in envelope&&envelope.id!==null&&typeof envelope.id!=='string'&&typeof envelope.id!=='number'))return error(null,-32600,'Invalid JSON-RPC 2.0 request');
+ const id=envelope.id??null;const params=envelope.params??{};if(!params||typeof params!=='object'||Array.isArray(params))return error(id,-32602,'Params must be an object');
+ let result;
+ if(envelope.method==='server/discover')result={supportedVersions:['2026-07-28'],capabilities:{tools:{}}};
+ else if(envelope.method==='tools/list')result={tools:mcpTools};
+ else if(envelope.method==='tools/call'){
+  if(typeof params.name!=='string'||!params.name||params.arguments!==undefined&&(!params.arguments||typeof params.arguments!=='object'||Array.isArray(params.arguments)))return error(id,-32602,'Tool call requires a name and object arguments');
+  try{const value=await mcpCall(new Store(env.DB,owner),params.name,params.arguments??{});result={content:[{type:'text',text:JSON.stringify(value)}],isError:false};}catch(cause){result={content:[{type:'text',text:cause.status?cause.message:'Tool failed; no success is claimed'}],isError:true};}
+ }else return error(id,-32601,'Method not found');
+ if(!Object.hasOwn(envelope,'id'))return new Response(null,{status:204});
+ return json({jsonrpc:'2.0',id,result});
+}
+
 async function body(request){
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new HttpError(415,'Use application/json');
  const reader=request.body?.getReader();if(!reader)return {};let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();throw new HttpError(413,'Request exceeds 16 KiB');}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}try{return JSON.parse(new TextDecoder().decode(bytes)||'{}');}catch{throw new HttpError(400,'Malformed JSON');}
@@ -141,6 +173,7 @@ async function body(request){
 export default {async fetch(request,env){
  try {
   const url=new URL(request.url);const parts=url.pathname.split('/').filter(Boolean);
+  if(url.pathname==='/mcp')return mcpResponse(request,env);
   if(parts[0]!=='api'){
    if(request.method!=='GET'&&request.method!=='HEAD')throw new HttpError(405,'Method not allowed');
    if(/%2f|%5c|%2e/i.test(url.pathname))throw new HttpError(403,'Encoded traversal denied');
@@ -155,6 +188,7 @@ export default {async fetch(request,env){
   const skillResponse=await skillRoutes(request,parts,input,store);if(skillResponse)return skillResponse;
   const operationResponse=await operationsRoutes(request,parts,input,store);if(operationResponse)return operationResponse;
   if(request.method==='GET'&&url.pathname==='/api/health')return json({status:'ok',mode:'hosted-brief-proof',providerConnected:false});
+  if(request.method==='GET'&&url.pathname==='/api/integrations')return json({integrations:[{id:'sites-mcp',name:'ChatGPT / Codex',coverage:typeof MCP_CAPABILITY_DECLARED!=='undefined'&&MCP_CAPABILITY_DECLARED===true?'integrated':'configured-pending-deployment',transport:'Site MCP',endpoint:'/mcp',protocolVersion:'2026-07-28',trustMode:'read-only',identity:'Sites authenticated user',tools:mcpTools,limitations:['Manifest integration does not establish plugin installation or tool availability in the current chat.','Tools read owner-scoped state and perform deterministic structural checks only.','No cross-chat memory access, external model, semantic certification or write tools.']},{id:'other-hosts',name:'Other chat hosts',coverage:'unsupported',trustMode:'unavailable',tools:[],limitations:['No other chat-host connector is implemented.']}]});
   if(url.pathname==='/api/missions'&&request.method==='GET'){const rows=await store.statement('SELECT data FROM missions WHERE owner_id=? ORDER BY created_at DESC,rowid DESC',owner).all();return json({missions:rows.results.map(r=>JSON.parse(r.data))});}
   if(url.pathname==='/api/missions'&&request.method==='POST'){const mission=validateMission(input);await store.statement('INSERT INTO missions(id,owner_id,data,created_at) VALUES(?,?,?,?)',mission.id,owner,JSON.stringify(mission),mission.createdAt).run();return json(mission,201);}
   if(parts.length===3&&parts[1]==='missions'&&request.method==='GET')return json(await store.mission(parts[2]));

@@ -122,12 +122,12 @@
   const skillState={skills:[],commandRuns:[],ledgerError:null};
   const skillNames={ 'fa-intake':'Intake brief','fa-verify':'Brief verification','fa-research':'Supplied source notes' };
   function showView(name){
-    const overview=$('#overview'),skills=$('#skills-view'),sources=$('#sources-view'),operations=$('#operations-view');
-    overview.hidden=name==='skills'||name==='sources'||name==='operations';skills.hidden=name!=='skills';sources.hidden=name!=='sources';operations.hidden=name!=='operations';
-    const titles={overview:'Overview',missions:'Missions',skills:'Skills & Commands',sources:'Sources & Evidence',operations:'Operations'};
+    const overview=$('#overview'),skills=$('#skills-view'),sources=$('#sources-view'),operations=$('#operations-view'),integrations=$('#integrations-view');
+    overview.hidden=name==='skills'||name==='sources'||name==='operations'||name==='integrations';skills.hidden=name!=='skills';sources.hidden=name!=='sources';operations.hidden=name!=='operations';integrations.hidden=name!=='integrations';
+    const titles={overview:'Overview',missions:'Missions',skills:'Skills & Commands',sources:'Sources & Evidence',operations:'Operations',integrations:'Integrations'};
     $('#breadcrumb-title').textContent=titles[name]||'Overview';
     $$('.nav-list [data-view]').forEach(b=>{const active=b.dataset.view===name;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-    if(name==='skills')loadSkills();if(name==='sources')loadLedger();if(name==='operations')loadOperations();
+    if(name==='skills')loadSkills();if(name==='sources')loadLedger();if(name==='operations')loadOperations();if(name==='integrations')loadIntegrations();
     if(name==='missions'){overview.hidden=false;setTimeout(()=>$('#missions').scrollIntoView({behavior:'smooth',block:'start'}),0);}
   }
   $$('[data-view]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();showView(el.dataset.view);}));
@@ -268,6 +268,39 @@
     retryHost.innerHTML=operationsState.retries.length?operationsState.retries.map(r=>`<article class="evidence-entry"><div class="source-entry-head"><b>Owner-confirmed retry</b><span class="status-badge ${r.retryRunId?'active':'neutral'}">${r.retryRunId?'New run created':'Record only'}</span></div><div class="source-meta"><span>Original ${escapeHTML(r.originalRunId||'not reported')}</span><span>Retry ${escapeHTML(r.retryRunId||'not created')}</span><span>${dateTime(r.createdAt)}</span><span>${escapeHTML(r.approvalState||'approval state not reported')}</span>${r.maxSteps?`<span>${escapeHTML(r.maxSteps)} steps</span>`:''}</div>${r.scope?`<p>${escapeHTML(r.scope)}</p>`:''}</article>`).join(''):'<div class="ledger-empty"><b>No retry actions recorded</b>Retries appear here after an owner confirms a retry for an eligible failed brief run.</div>';
     $$('.request-retry',diagnosticsHost).forEach(b=>b.addEventListener('click',()=>reviewRetry(b.dataset.run)));
   }
+  function coverageLabel(value){return ({integrated:'MCP endpoint declared · host not verified','configured-pending-deployment':'Configured · pending deployment',unsupported:'Unsupported by current service'}[value]||'Not reported');}
+  function coverageBadgeClass(value){return value==='configured-pending-deployment'?'active':'neutral';}
+  function schemaSummary(schema){
+    if(!schema||typeof schema!=='object')return 'Input schema not reported';
+    const properties=schema.properties&&typeof schema.properties==='object'?Object.entries(schema.properties):[];
+    if(!properties.length)return schema.type==='object'?'No named inputs':'Input schema recorded';
+    const required=Array.isArray(schema.required)?schema.required:[];
+    return properties.map(([name,detail])=>`${name}${required.includes(name)?' (required)':''}${detail?.type?`: ${detail.type}`:''}`).join(' · ');
+  }
+  function integrationLimitations(integration){
+    return Array.isArray(integration?.limitations)?integration.limitations.filter(x=>typeof x==='string'&&x.trim()):[];
+  }
+  async function loadIntegrations(){
+    const toolsHost=$('#mcp-tool-list'),policyHost=$('#integration-policy'),badge=$('#mcp-connection-badge');
+    badge.className='status-badge neutral';badge.textContent='Checking inventory';toolsHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Checking declared MCP capabilities…</div>';policyHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading trust and policy details…</div>';
+    $('#cooperative-host-status').textContent='Checking';$('#closed-host-status').textContent='Checking';
+    try{
+      const response=await api('/api/integrations');const integrations=Array.isArray(response.integrations)?response.integrations:[];const mcp=integrations.find(x=>x.id==='sites-mcp')||integrations.find(x=>x.transport==='Site MCP');const others=integrations.find(x=>x.id==='other-hosts')||integrations.find(x=>x.coverage==='unsupported');
+      if(!mcp){badge.className='status-badge neutral';badge.textContent='MCP status not reported';toolsHost.innerHTML='<div class="ledger-empty"><b>No MCP integration record was returned</b>This view cannot infer whether a plugin is installed or tools are available.</div>';}else{
+        badge.className=`status-badge ${coverageBadgeClass(mcp.coverage)}`;badge.textContent=coverageLabel(mcp.coverage);
+        const toolList=Array.isArray(mcp.tools)?mcp.tools:[];
+        toolsHost.innerHTML=toolList.length?toolList.map(tool=>`<article class="mcp-tool-card"><div class="mcp-tool-title"><b>${escapeHTML(tool.name||'Unnamed tool')}</b><span class="status-badge neutral">Declared</span></div><p>${escapeHTML(tool.description||'No description reported.')}</p><div class="mcp-tool-inputs"><b>Inputs</b><span>${escapeHTML(schemaSummary(tool.inputSchema))}</span></div></article>`).join(''):'<div class="ledger-empty"><b>No tools listed by the MCP manifest</b>The integration record returned no tool declarations.</div>';
+      }
+      const coverage=mcp?coverageLabel(mcp.coverage):'Status not reported';
+      $('#mcp-updated-at').textContent=`${mcp?.transport||'Transport not reported'}${mcp?.endpoint?` · endpoint ${mcp.endpoint}`:''}${mcp?.protocolVersion?` · protocol ${mcp.protocolVersion}`:''} · ${coverage}. Plugin installation and host-side tool availability are not verified by this API.`;
+      const trustItems=integrations.map(i=>`<article class="policy-card"><div class="policy-card-top"><b>${escapeHTML(i.name||i.id||'Integration')}</b><span class="status-badge ${coverageBadgeClass(i.coverage)}">${escapeHTML(coverageLabel(i.coverage))}</span></div><div class="policy-facts"><div><small>Trust mode</small><b>${escapeHTML(i.trustMode==='read-only'?'Read-only':i.trustMode==='unavailable'?'Unavailable':i.trustMode||'Not reported')}</b></div><div><small>Identity boundary</small><b>${escapeHTML(i.identity||'Not reported')}</b></div></div>${integrationLimitations(i).length?`<ul class="limitation-list">${integrationLimitations(i).map(x=>`<li>${escapeHTML(x)}</li>`).join('')}</ul>`:'<p class="coverage-detail">No limitations were returned by the inventory endpoint.</p>'}</article>`).join('');
+      policyHost.innerHTML=trustItems||'<div class="ledger-empty"><b>No policy records reported</b>The integrations API returned no trust-mode details.</div>';
+      const otherCoverage=others?.coverage||'not-reported';const otherLabel=coverageLabel(otherCoverage);$('#cooperative-host-status').textContent=otherCoverage==='unsupported'?'Unsupported':'Not configured';$('#closed-host-status').textContent=otherCoverage==='unsupported'?'Unsupported':'Not configured';
+      const otherLimitations=integrationLimitations(others);const otherDetail=others?`${otherLabel}${otherLimitations.length?`: ${otherLimitations.join(' ')}`:''}`:'No other-host integration record returned.';
+      $('#cooperative-host-detail').textContent=otherDetail;$('#closed-host-detail').textContent=otherDetail;
+    }catch(error){badge.className='status-badge neutral';badge.textContent='Status unknown';toolsHost.innerHTML=`<div class="ledger-empty"><b>MCP inventory unavailable</b>${escapeHTML(error.message)}. Plugin installation and tool availability are unknown.</div>`;$('#mcp-updated-at').textContent='No live capability status was returned.';policyHost.innerHTML=`<div class="ledger-empty"><b>Trust and policy details unavailable</b>${escapeHTML(error.message)}.</div>`;$('#cooperative-host-status').textContent='Status unknown';$('#closed-host-status').textContent='Status unknown';$('#cooperative-host-detail').textContent='Coverage could not be checked.';$('#closed-host-detail').textContent='Coverage could not be checked.';}
+  }
+  $('#refresh-integrations').addEventListener('click',loadIntegrations);
   async function reviewRetry(runId){
     const diagnostic=operationsState.diagnostics.find(d=>String(d.runId)===String(runId));if(!diagnostic||!diagnostic.retryEligible||!diagnostic.retryRequiresConfirmation){toast('This run is not currently eligible for a confirmed retry.');return;}
     operationsState.retryTarget=diagnostic;$('#retry-error').hidden=true;$('#retry-budget').value='5';$('#retry-description').textContent=`The failed run ${diagnostic.runId} reported: ${diagnostic.error||'no error detail'}. ${diagnostic.recommendation||'Review the run and its evidence before deciding.'}`;$('#retry-dialog').showModal();
