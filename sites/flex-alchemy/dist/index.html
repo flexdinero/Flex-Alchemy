@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#101310">
+  <title>Flex Alchemy — Founder workspace</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workspace</a>
+  <div class="shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand" href="#" aria-label="Flex Alchemy home"><span class="brand-mark" aria-hidden="true">fa</span><span>flex<span class="brand-light">alchemy</span></span></a>
+      <div class="workspace-switch"><span class="workspace-avatar">F</span><span><b>Founder workspace</b><small>Standalone SaaS</small></span><span class="chevron" aria-hidden="true">⌄</span></div>
+      <nav class="nav-list">
+        <a class="nav-item active" href="#overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span>Overview</a>
+        <a class="nav-item" href="#missions"><span class="nav-icon" aria-hidden="true">◇</span>Missions<span class="nav-count" id="mission-count">0</span></a>
+        <a class="nav-item" href="#evidence"><span class="nav-icon" aria-hidden="true">⌁</span>Evidence</a>
+      </nav>
+      <div class="rail-spacer"></div>
+      <div class="rail-status"><span class="pulse-dot"></span><span><b>Private workspace</b><small id="connection-label">Checking connection…</small></span></div>
+      <button class="nav-item theme-button" id="theme-toggle" type="button"><span class="nav-icon" aria-hidden="true">◐</span>Appearance<span class="theme-choice" id="theme-label">Dark</span></button>
+      <div class="profile"><span class="profile-avatar">F</span><span><b>Founder</b><small>Workspace owner</small></span><button class="more-button" aria-label="Account options" type="button">···</button></div>
+    </aside>
+
+    <main id="main" class="main-content">
+      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><b>Overview</b></div><div class="top-actions"><span class="today-label" id="today-label"></span><button class="icon-button" aria-label="Help and guidance" type="button">?</button><span class="top-avatar" aria-hidden="true">F</span></div></header>
+      <div class="page-wrap" id="overview">
+        <div class="page-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span>YOUR WORKSPACE</p><h1>Good work starts with<br class="mobile-break"> a clear outcome.</h1><p class="intro">Give Alchemy a bounded mission. Review the brief, start a sandbox run, and inspect the evidence it produces.</p></div><div class="heading-meta"><span class="live-indicator"><i></i>Workspace ready</span><span class="meta-caption">Actions stay in your control</span></div></div>
+
+        <section class="status-strip" aria-label="Workspace status">
+          <div class="status-cell"><span class="status-icon lime" aria-hidden="true">⌘</span><div><small>Active missions</small><b id="active-total">—</b></div></div>
+          <div class="status-cell"><span class="status-icon violet" aria-hidden="true">✓</span><div><small>Verified runs</small><b id="verified-total">—</b></div></div>
+          <div class="status-cell"><span class="status-icon amber" aria-hidden="true">◷</span><div><small>Needs attention</small><b id="attention-total">—</b></div></div>
+          <div class="status-note"><span class="note-check" aria-hidden="true">i</span><span>Verification is scoped to each run. Missing evidence stays unverified.</span></div>
+        </section>
+
+        <div class="content-grid">
+          <section class="panel mission-panel" id="missions" aria-labelledby="missions-title">
+            <div class="panel-header"><div><div class="section-kicker">WORK QUEUE</div><h2 id="missions-title">Missions</h2></div><button class="button button-primary" id="new-mission"><span aria-hidden="true">＋</span> New mission</button></div>
+            <div class="filter-row"><span class="filter-label">Recent work</span><button class="filter-button" type="button" aria-label="Filter missions">All missions <span aria-hidden="true">⌄</span></button></div>
+            <div id="mission-list" class="mission-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading workspace…</div></div>
+            <div class="panel-footer"><span id="queue-footnote">Missions and runs are loaded from this workspace.</span><button class="text-button" id="refresh-missions" type="button">Refresh <span aria-hidden="true">↻</span></button></div>
+          </section>
+
+          <aside class="side-stack">
+            <section class="panel brief-panel" aria-labelledby="brief-title"><div class="panel-header compact"><div><div class="section-kicker">START WITH INTENT</div><h2 id="brief-title">Create a mission</h2></div><span class="spark-icon" aria-hidden="true">✳</span></div><p class="panel-copy">Describe the outcome in plain language. You’ll review its scope before you authorize a run.</p><button class="button button-secondary full-button" id="start-brief" type="button">Write a mission brief <span aria-hidden="true">↗</span></button><div class="brief-foot"><span class="tiny-lock" aria-hidden="true">⌑</span>Nothing runs until you start it.</div></section>
+            <section class="panel trust-panel" id="evidence" aria-labelledby="trust-title"><div class="trust-top"><span class="trust-mark" aria-hidden="true">✳</span><span class="trust-label">TRUST BY DESIGN</span></div><h2 id="trust-title">Proof over promises.</h2><p>Each run keeps its activity, checks, and output together, so you can see what happened and what still needs attention.</p><div class="trust-link-row"><span class="trust-rule"></span><span>BUILT FOR REVIEW</span></div></section>
+          </aside>
+        </div>
+        <footer class="page-footer"><span>Flex Alchemy <span class="footer-dot">·</span> Standalone founder workspace</span><span>Bounded brief workflow <span class="footer-dot">·</span> No external goal execution</span></footer>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="mission-dialog" id="mission-dialog" aria-labelledby="dialog-title">
+    <form id="mission-form" method="dialog">
+      <div class="dialog-top"><div><div class="section-kicker">NEW MISSION</div><h2 id="dialog-title">Define the outcome</h2></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+      <p class="dialog-intro">Keep the request focused. Alchemy will prepare a bounded brief for your review before any work starts.</p>
+      <label for="mission-title">Mission name <span class="required">Required</span></label><input id="mission-title" name="title" maxlength="100" required placeholder="e.g. Draft a launch checklist">
+      <label for="mission-goal">What outcome do you need? <span class="required">Required</span></label><textarea id="mission-goal" name="goal" required rows="4" maxlength="4000" placeholder="Describe the result in your own words. Include who it is for and what a useful result looks like."></textarea>
+      <label for="mission-criteria">How will you know it’s done? <span class="optional">Optional · one per line</span></label><textarea id="mission-criteria" name="acceptanceCriteria" rows="3" maxlength="2000" placeholder="A checklist is easy to review\nThe steps are clear to a new team member"></textarea>
+      <div class="scope-row"><div><label for="max-steps">Run limit</label><small>Maximum steps for this sandbox run</small></div><select id="max-steps" name="maxSteps"><option value="5">5 steps</option><option value="10" selected>10 steps</option><option value="20">20 steps</option></select></div>
+      <div class="approval-note"><span aria-hidden="true">◎</span><span><b>Review before execution</b><small>Creating a mission does not start it. You can inspect the brief and explicitly start or cancel a run.</small></span></div>
+      <div class="dialog-error" id="form-error" role="alert" hidden></div>
+      <div class="dialog-actions"><button class="button button-quiet close-dialog" type="button">Cancel</button><button class="button button-primary" id="create-submit" type="submit">Create mission <span aria-hidden="true">→</span></button></div>
+    </form>
+  </dialog>
+
+  <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-title">
+    <div class="detail-shell"><div class="dialog-top"><div><div class="section-kicker" id="detail-kicker">MISSION DETAILS</div><h2 id="detail-title">Mission</h2></div><button class="icon-button close-detail" type="button" aria-label="Close mission details">×</button></div><div id="detail-content"><div class="loading-row"><span class="spinner"></span>Loading mission…</div></div></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
