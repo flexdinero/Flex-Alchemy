@@ -122,12 +122,12 @@
   const skillState={skills:[],commandRuns:[],ledgerError:null};
   const skillNames={ 'fa-intake':'Intake brief','fa-verify':'Brief verification','fa-research':'Supplied source notes' };
   function showView(name){
-    const overview=$('#overview'),skills=$('#skills-view'),sources=$('#sources-view');
-    overview.hidden=name==='skills'||name==='sources';skills.hidden=name!=='skills';sources.hidden=name!=='sources';
-    const titles={overview:'Overview',missions:'Missions',skills:'Skills & Commands',sources:'Sources & Evidence'};
+    const overview=$('#overview'),skills=$('#skills-view'),sources=$('#sources-view'),operations=$('#operations-view');
+    overview.hidden=name==='skills'||name==='sources'||name==='operations';skills.hidden=name!=='skills';sources.hidden=name!=='sources';operations.hidden=name!=='operations';
+    const titles={overview:'Overview',missions:'Missions',skills:'Skills & Commands',sources:'Sources & Evidence',operations:'Operations'};
     $('#breadcrumb-title').textContent=titles[name]||'Overview';
     $$('.nav-list [data-view]').forEach(b=>{const active=b.dataset.view===name;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-    if(name==='skills')loadSkills();if(name==='sources')loadLedger();
+    if(name==='skills')loadSkills();if(name==='sources')loadLedger();if(name==='operations')loadOperations();
     if(name==='missions'){overview.hidden=false;setTimeout(()=>$('#missions').scrollIntoView({behavior:'smooth',block:'start'}),0);}
   }
   $$('[data-view]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();showView(el.dataset.view);}));
@@ -248,6 +248,44 @@
       if(detailFailures||historyFailures){const warning=`Some records could not be loaded (${detailFailures} detail${detailFailures===1?'':'s'}, ${historyFailures} mission histor${historyFailures===1?'y':'ies'}). The ledgers may be incomplete.`;sourceHost.insertAdjacentHTML('afterbegin',`<div class="verdict-line" role="status">${escapeHTML(warning)}</div>`);evidenceHost.insertAdjacentHTML('afterbegin',`<div class="verdict-line" role="status">${escapeHTML(warning)}</div>`);}
     }catch(error){sourceHost.innerHTML=`<div class="ledger-empty"><b>Source ledger unavailable</b>${escapeHTML(error.message)}</div>`;evidenceHost.innerHTML=`<div class="ledger-empty"><b>Evidence ledger unavailable</b>${escapeHTML(error.message)}</div>`;}
   }
+  const operationsState={diagnostics:[],retries:[],summary:null,retryTarget:null};
+  async function loadOperations(){
+    const healthHost=$('#ops-health'),summaryHost=$('#operations-summary'),diagnosticsHost=$('#operations-diagnostics'),retryHost=$('#operations-retries');
+    healthHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Checking service health…</div>';summaryHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading operations…</div>';diagnosticsHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading failures…</div>';retryHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading retry history…</div>';
+    const [healthResult,opsResult]=await Promise.allSettled([api('/api/health'),api('/api/operations')]);
+    if(healthResult.status==='fulfilled'){
+      const h=healthResult.value,healthy=h.status==='ok'||h.status==='healthy';setConnection(healthy,healthy?'Connected · private workspace':'Service status needs review');
+      healthHost.innerHTML=`<div class="ops-health-head"><span class="status-badge ${healthy?'verified':'failed'}">${escapeHTML(healthy?'Service reachable':h.status||'Status unavailable')}</span><span class="ops-health-mode">${escapeHTML(h.mode||'Mode not reported')}</span></div><div class="ops-health-copy"><b>Provider connection</b><span>${h.providerConnected===true?'Connected':h.providerConnected===false?'Not connected':'Not reported'}</span></div><p>Health describes the API and provider connection reported now. It does not certify mission outcomes.</p>`;
+    }else{setConnection(false,'API unavailable');healthHost.innerHTML=`<div class="ops-health-head"><span class="status-badge failed">Health unavailable</span></div><p>${escapeHTML(healthResult.reason?.message||'The health endpoint could not be reached.')}</p>`;}
+    if(opsResult.status==='rejected'){
+      summaryHost.innerHTML=`<div class="ledger-empty"><b>Operations data unavailable</b>${escapeHTML(opsResult.reason?.message||'Request failed.')}</div>`;diagnosticsHost.innerHTML='';retryHost.innerHTML='';return;
+    }
+    const data=opsResult.value;operationsState.summary=data.summary||{};operationsState.diagnostics=Array.isArray(data.diagnostics)?data.diagnostics:[];operationsState.retries=Array.isArray(data.retries)?data.retries:[];
+    $('#diagnostic-limit').textContent=data.diagnosticLimit?`Showing up to ${data.diagnosticLimit} recent diagnostics`:'';
+    const s=operationsState.summary;
+    summaryHost.innerHTML=`<div class="ops-summary-grid"><div class="ops-metric"><small>Missions</small><b>${escapeHTML(s.missions??'—')}</b></div><div class="ops-metric"><small>Mission runs</small><b>${escapeHTML(s.runs??'—')}</b></div><div class="ops-metric"><small>Failed runs</small><b>${escapeHTML(s.failedRuns??'—')}</b></div><div class="ops-metric"><small>Command runs</small><b>${escapeHTML(s.commandRuns??'—')}</b></div></div>`;
+    diagnosticsHost.innerHTML=operationsState.diagnostics.length?operationsState.diagnostics.map(d=>{const prior=operationsState.retries.find(r=>String(r.originalRunId)===String(d.runId));return `<article class="ops-diagnostic"><div class="ops-diagnostic-top"><div><b>Run ${escapeHTML(d.runId)}</b><small>${escapeHTML(d.status||'status not reported')}</small></div><span class="status-badge failed">Failed</span></div><p class="ops-error"><b>Recorded error</b><br>${escapeHTML(d.error||'No error detail was recorded.')}</p>${d.recommendation?`<p class="ops-recommendation"><b>Suggested next step</b><br>${escapeHTML(d.recommendation)}</p>`:''}<div class="ops-diagnostic-scope">${escapeHTML(d.scope||'Scope not reported')}${d.runbook?` · Runbook ${escapeHTML(d.runbook)}`:''}${d.maxActions?` · Maximum ${escapeHTML(d.maxActions)} action${d.maxActions===1?'':'s'}`:''}</div><div class="ops-diagnostic-actions">${prior?`<span class="status-badge neutral">Retry already recorded</span><span class="meta-caption">New run ${escapeHTML(prior.retryRunId||'not reported')}</span>`:d.retryEligible&&d.retryRequiresConfirmation?`<button class="button button-primary request-retry" data-run="${escapeHTML(d.runId)}" type="button">Review retry →</button>`:`<span class="status-badge neutral">${d.retryEligible?'Retry confirmation unavailable':'Retry not eligible'}</span>`}<span class="meta-caption">Original evidence is retained</span></div></article>`}).join(''):(Number(s.failedRuns)>0?`<div class="ledger-empty"><b>Failure count exceeds available details</b>The summary reports ${escapeHTML(s.failedRuns)} failed runs, but the API returned no diagnostics. Refresh or inspect the mission records.</div>`:'<div class="ledger-empty"><b>No failed runs reported</b>The operations API returned no diagnostics requiring recovery.</div>');
+    retryHost.innerHTML=operationsState.retries.length?operationsState.retries.map(r=>`<article class="evidence-entry"><div class="source-entry-head"><b>Owner-confirmed retry</b><span class="status-badge ${r.retryRunId?'active':'neutral'}">${r.retryRunId?'New run created':'Record only'}</span></div><div class="source-meta"><span>Original ${escapeHTML(r.originalRunId||'not reported')}</span><span>Retry ${escapeHTML(r.retryRunId||'not created')}</span><span>${dateTime(r.createdAt)}</span><span>${escapeHTML(r.approvalState||'approval state not reported')}</span>${r.maxSteps?`<span>${escapeHTML(r.maxSteps)} steps</span>`:''}</div>${r.scope?`<p>${escapeHTML(r.scope)}</p>`:''}</article>`).join(''):'<div class="ledger-empty"><b>No retry actions recorded</b>Retries appear here after an owner confirms a retry for an eligible failed brief run.</div>';
+    $$('.request-retry',diagnosticsHost).forEach(b=>b.addEventListener('click',()=>reviewRetry(b.dataset.run)));
+  }
+  async function reviewRetry(runId){
+    const diagnostic=operationsState.diagnostics.find(d=>String(d.runId)===String(runId));if(!diagnostic||!diagnostic.retryEligible||!diagnostic.retryRequiresConfirmation){toast('This run is not currently eligible for a confirmed retry.');return;}
+    operationsState.retryTarget=diagnostic;$('#retry-error').hidden=true;$('#retry-budget').value='5';$('#retry-description').textContent=`The failed run ${diagnostic.runId} reported: ${diagnostic.error||'no error detail'}. ${diagnostic.recommendation||'Review the run and its evidence before deciding.'}`;$('#retry-dialog').showModal();
+  }
+  $$('.close-retry').forEach(b=>b.addEventListener('click',()=>$('#retry-dialog').close()));$('#retry-dialog').addEventListener('click',e=>{if(e.target===$('#retry-dialog'))$('#retry-dialog').close();});
+  $('#retry-form').addEventListener('submit',async e=>{
+    e.preventDefault();const target=operationsState.retryTarget;if(!target)return;const button=$('#retry-confirm'),error=$('#retry-error');button.disabled=true;button.textContent='Requesting retry…';error.hidden=true;
+    try{const result=await api(`/api/runs/${encodeURIComponent(target.runId)}/retry`,{method:'POST',body:JSON.stringify({confirmed:true,maxSteps:Number($('#retry-budget').value)})});$('#retry-dialog').close();const newRun=result.run||{};toast(`Retry recorded. New run status: ${newRun.status||'created'}.`);operationsState.retryTarget=null;await Promise.all([loadOperations(),loadMissions({quiet:true})]);if(newRun.status&&activeStatuses.has(newRun.status))armPolling();}
+    catch(err){error.textContent=`Retry was not started: ${err.message}`;error.hidden=false;}
+    finally{button.disabled=false;button.textContent='Confirm retry →';}
+  });
+  $('#refresh-operations').addEventListener('click',loadOperations);
+  $('#export-data').addEventListener('click',async e=>{
+    const button=e.currentTarget;button.disabled=true;button.textContent='Preparing export…';
+    try{const data=await api('/api/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`flex-alchemy-export-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Owner-scoped JSON export downloaded.');}
+    catch(error){toast(`Export could not be prepared: ${error.message}`);}
+    finally{button.disabled=false;button.textContent='Export my data ↓';}
+  });
   $('#refresh-missions').addEventListener('click',()=>loadMissions());
   function toggleTheme(){const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';$('#theme-label').textContent=light?'Light':'Dark';try{localStorage.setItem('fa-theme',light?'light':'dark')}catch{}}
   $('#theme-toggle').addEventListener('click',toggleTheme);$('#theme-toggle-top').addEventListener('click',toggleTheme);

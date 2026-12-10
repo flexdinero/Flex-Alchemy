@@ -101,6 +101,39 @@ async function skillRoutes(request,parts,input,store){
  return null;
 }
 
+function diagnose(run){
+ const budget=/budget/i.test(run.error||'');
+ return {runId:run.id,status:run.status,error:run.error,recommendation:budget?'Review the failure evidence, then explicitly retry with a budget of at least 3 steps (default 5).':'Review the preserved artifact and failed evidence before explicitly retrying the deterministic brief. This runbook does not repair infrastructure or change external systems.',retryEligible:run.status==='failed',retryRequiresConfirmation:true,runbook:'brief-recovery-v1',maxActions:1,scope:'Inspect one failed deterministic brief and create at most one linked retry; no automatic or production action.'};
+}
+async function ownedRows(store,table){return (await store.statement(`SELECT * FROM ${table} WHERE owner_id=? ORDER BY rowid`,store.owner).all()).results;}
+async function operationsRoutes(request,parts,input,store){
+ if(parts.length===2&&parts[1]==='operations'&&request.method==='GET'){
+  const [missions,runs,commands,retries]=await Promise.all(['missions','runs','command_runs','recovery_operations'].map(table=>ownedRows(store,table)));
+  const parsed=runs.map(row=>JSON.parse(row.data));return json({summary:{missions:missions.length,runs:runs.length,failedRuns:parsed.filter(r=>r.status==='failed').length,commandRuns:commands.length},diagnostics:parsed.filter(r=>r.status==='failed').reverse().slice(0,50).map(diagnose),diagnosticLimit:50,retries:retries.map(row=>JSON.parse(row.data)).reverse(),scope:'Bounded deterministic brief diagnostics only; no automatic recovery or production actions.'});
+ }
+ if(parts.length===2&&parts[1]==='export'&&request.method==='GET'){
+  const tables=['missions','runs','events','evidence','artifacts','skill_versions','command_runs','command_events','command_evidence','recovery_operations'];const rows=await Promise.all(tables.map(table=>ownedRows(store,table)));const data=Object.fromEntries(tables.map((table,i)=>[table,rows[i]]));
+  const parse=row=>JSON.parse(row.data);const event=row=>({id:row.id,runId:row.run_id,type:row.type,payload:JSON.parse(row.payload),createdAt:row.created_at});const evidence=row=>({id:row.id,runId:row.run_id,...JSON.parse(row.data)});
+  const exported={exportedAt:timestamp(),provenance:{application:'Flex Alchemy',format:'flex-alchemy-owner-export-v1',schemaVersion:3,scope:'Current authenticated owner only',identityBoundary:'Sites authenticated user identity',consistency:'Owner-scoped table reads; concurrent writes may occur during export.',limitations:['Brief drafting and supplied-note organization only','No external sources fetched or external goals executed','Verification concerns included structure and integrity checks only'],migrationVersions:['0000_initial','0001_skills','0002_operations']},missions:data.missions.map(parse),runs:data.runs.map(parse),events:data.events.map(event),evidence:data.evidence.map(evidence),artifacts:data.artifacts.map(row=>({runId:row.run_id,...parse(row)})),skills:[...Object.keys(skillDefinitions).map(builtinSkill),...data.skill_versions.map(parse)],commandRuns:data.command_runs.map(row=>({...parse(row),artifact:row.artifact?JSON.parse(row.artifact):null,sources:JSON.parse(row.sources)})),commandEvents:data.command_events.map(event),commandEvidence:data.command_evidence.map(evidence),operations:data.recovery_operations.map(parse)};
+  exported.provenance.payloadSha256=await sha256(JSON.stringify({missions:exported.missions,runs:exported.runs,events:exported.events,evidence:exported.evidence,artifacts:exported.artifacts,skills:exported.skills,commandRuns:exported.commandRuns,commandEvents:exported.commandEvents,commandEvidence:exported.commandEvidence,operations:exported.operations}));
+  return new Response(JSON.stringify(exported,null,2),{headers:{'content-type':'application/json; charset=utf-8','content-disposition':'attachment; filename="flex-alchemy-export.json"','cache-control':'no-store','x-content-type-options':'nosniff'}});
+ }
+ if(parts.length===4&&parts[1]==='runs'&&parts[3]==='retry'&&request.method==='POST'){
+  const row=await store.runRow(parts[2]);knownFields(input,['confirmed','maxSteps']);if(input.confirmed!==true)throw new HttpError(400,'Explicit owner confirmation is required to create a retry');if(row.run.status!=='failed')throw new HttpError(409,'Only failed brief runs can be retried');const maxSteps=input.maxSteps??Math.max(5,row.run.maxSteps);if(!Number.isInteger(maxSteps)||maxSteps<3||maxSteps>20)throw new HttpError(400,'Retry step budget must be an integer from 3 to 20');
+  const existing=await store.statement('SELECT data FROM recovery_operations WHERE owner_id=? AND original_run_id=?',store.owner,row.run.id).first();if(existing){const operation=JSON.parse(existing.data);return json({run:(await store.runRow(operation.retryRunId)).run,operation});}
+  const mission=await store.mission(row.run.missionId);const run={id:uuid(),missionId:mission.id,retryOf:row.run.id,status:'queued',createdAt:timestamp(),updatedAt:timestamp(),stepsUsed:0,maxSteps,verdict:null,error:null};
+  const operation={id:uuid(),originalRunId:row.run.id,retryRunId:run.id,createdAt:timestamp(),approvalState:'owner-confirmed',confirmed:true,runbook:'brief-recovery-v1',maxActions:1,actionsUsed:1,maxSteps,diagnostic:diagnose(row.run),scope:'One explicit retry of the original deterministic brief; original evidence preserved.'};
+  try {await store.db.batch([
+   store.statement('INSERT INTO runs(id,mission_id,owner_id,revision,data,created_at) VALUES(?,?,?,?,?,?)',run.id,mission.id,store.owner,uuid(),JSON.stringify(run),run.createdAt),
+   store.statement('INSERT INTO recovery_operations(id,owner_id,original_run_id,retry_run_id,data,created_at) VALUES(?,?,?,?,?,?)',operation.id,store.owner,row.run.id,run.id,JSON.stringify(operation),operation.createdAt),
+   store.statement('INSERT INTO events(run_id,owner_id,type,payload,created_at) VALUES(?,?,?,?,?)',row.run.id,store.owner,'recovery.retry-authorized',JSON.stringify({operationId:operation.id,retryRunId:run.id,approvalState:'owner-confirmed',maxSteps}),timestamp()),
+   store.statement('INSERT INTO events(run_id,owner_id,type,payload,created_at) VALUES(?,?,?,?,?)',run.id,store.owner,'run.queued',JSON.stringify({retryOf:row.run.id,operationId:operation.id,maxSteps,scope:'Explicitly authorized bounded brief retry; advances on result polls'}),timestamp())
+  ]);}catch(error){const duplicate=await store.statement('SELECT data FROM recovery_operations WHERE owner_id=? AND original_run_id=?',store.owner,row.run.id).first();if(!duplicate)throw error;const saved=JSON.parse(duplicate.data);return json({run:(await store.runRow(saved.retryRunId)).run,operation:saved});}
+  return json({run,operation},201);
+ }
+ return null;
+}
+
 async function body(request){
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new HttpError(415,'Use application/json');
  const reader=request.body?.getReader();if(!reader)return {};let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();throw new HttpError(413,'Request exceeds 16 KiB');}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}try{return JSON.parse(new TextDecoder().decode(bytes)||'{}');}catch{throw new HttpError(400,'Malformed JSON');}
@@ -120,6 +153,7 @@ export default {async fetch(request,env){
   if(request.method==='POST') {const origin=request.headers.get('origin');if(origin&&origin!==url.origin)throw new HttpError(403,'Cross-origin writes denied');}
   const input=request.method==='POST'?await body(request):{};
   const skillResponse=await skillRoutes(request,parts,input,store);if(skillResponse)return skillResponse;
+  const operationResponse=await operationsRoutes(request,parts,input,store);if(operationResponse)return operationResponse;
   if(request.method==='GET'&&url.pathname==='/api/health')return json({status:'ok',mode:'hosted-brief-proof',providerConnected:false});
   if(url.pathname==='/api/missions'&&request.method==='GET'){const rows=await store.statement('SELECT data FROM missions WHERE owner_id=? ORDER BY created_at DESC,rowid DESC',owner).all();return json({missions:rows.results.map(r=>JSON.parse(r.data))});}
   if(url.pathname==='/api/missions'&&request.method==='POST'){const mission=validateMission(input);await store.statement('INSERT INTO missions(id,owner_id,data,created_at) VALUES(?,?,?,?)',mission.id,owner,JSON.stringify(mission),mission.createdAt).run();return json(mission,201);}
