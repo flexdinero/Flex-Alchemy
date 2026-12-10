@@ -119,8 +119,138 @@
       await loadMissions({quiet:true});
     },1400);
   }
+  const skillState={skills:[],commandRuns:[],ledgerError:null};
+  const skillNames={ 'fa-intake':'Intake brief','fa-verify':'Brief verification','fa-research':'Supplied source notes' };
+  function showView(name){
+    const overview=$('#overview'),skills=$('#skills-view'),sources=$('#sources-view');
+    overview.hidden=name==='skills'||name==='sources';skills.hidden=name!=='skills';sources.hidden=name!=='sources';
+    const titles={overview:'Overview',missions:'Missions',skills:'Skills & Commands',sources:'Sources & Evidence'};
+    $('#breadcrumb-title').textContent=titles[name]||'Overview';
+    $$('.nav-list [data-view]').forEach(b=>{const active=b.dataset.view===name;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    if(name==='skills')loadSkills();if(name==='sources')loadLedger();
+    if(name==='missions'){overview.hidden=false;setTimeout(()=>$('#missions').scrollIntoView({behavior:'smooth',block:'start'}),0);}
+  }
+  $$('[data-view]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();showView(el.dataset.view);}));
+  $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
+  $$('.close-help').forEach(b=>b.addEventListener('click',()=>$('#help-dialog').close()));
+  const skillDialog=$('#skill-dialog'),commandDialog=$('#command-dialog'),commandDetailDialog=$('#command-detail-dialog');
+  $$('.close-skill-dialog').forEach(b=>b.addEventListener('click',()=>skillDialog.close()));
+  $$('.close-command-dialog').forEach(b=>b.addEventListener('click',()=>commandDialog.close()));
+  $$('.close-command-detail').forEach(b=>b.addEventListener('click',()=>commandDetailDialog.close()));
+  [skillDialog,commandDialog,commandDetailDialog].forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close();}));
+  $('#new-skill-button').addEventListener('click',()=>{ $('#skill-form').reset();$('#skill-form-error').hidden=true;skillDialog.showModal();setTimeout(()=>$('#skill-name').focus(),25); });
+  $('#skill-form').addEventListener('submit',async e=>{
+    e.preventDefault();const f=e.currentTarget,err=$('#skill-form-error'),btn=$('#skill-submit');err.hidden=true;btn.disabled=true;btn.textContent='Saving…';
+    const body={name:f.elements.name.value.trim(),displayName:f.elements.displayName.value.trim(),description:f.elements.description.value.trim(),executor:f.elements.executor.value};
+    try{const result=await api('/api/skills',{method:'POST',body:JSON.stringify(body)});skillDialog.close();toast(`Skill version ${result.version||result.skill?.version||''} saved.`);await loadSkills();}
+    catch(error){err.textContent=`Skill could not be saved: ${error.message}`;err.hidden=false;}
+    finally{btn.disabled=false;btn.textContent='Create skill version →';}
+  });
+  function permissionsText(skill){return (skill.permissions||[]).map(p=>({'draft-only':'Draft only','read-own-artifact':'Read own mission artifact','supplied-notes-only':'Supplied source notes only'}[p]||p)).map(escapeHTML);}
+  async function loadSkills(){
+    const host=$('#skill-list'),history=$('#command-run-list');if(!host)return;
+    host.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading skills…</div>';
+    try{const data=await api('/api/skills');skillState.skills=Array.isArray(data.skills)?data.skills:[];renderSkills();await loadCommandRuns();}
+    catch(error){host.innerHTML=`<div class="empty-state"><div class="empty-symbol">!</div><h3>Skills could not load</h3><p>${escapeHTML(error.message)}</p><button class="button button-secondary" id="retry-skills">Try again</button></div>`;$('#retry-skills').addEventListener('click',loadSkills);if(history)history.innerHTML='';}
+  }
+  function renderSkills(){
+    const host=$('#skill-list');if(!skillState.skills.length){host.innerHTML='<div class="ledger-empty"><b>No skills are available</b>The registry returned no skills.</div>';return;}
+    host.innerHTML=skillState.skills.map(s=>`<article class="skill-card"><div class="skill-card-top"><div><h3 class="skill-name">${escapeHTML(s.displayName||s.name)}</h3><code class="skill-id">${escapeHTML(s.name)} · v${escapeHTML(s.version)}</code></div><span class="status-badge ${s.builtin?'verified':''}">${s.builtin?'Built in':'Owner skill'}</span></div><p>${escapeHTML(s.description||'No description recorded.')}</p><div class="skill-permissions">${permissionsText(s).map(p=>`<span class="permission-chip">${p}</span>`).join('')}</div><div class="skill-actions"><button class="button button-primary execute-skill" type="button" data-id="${escapeHTML(s.id)}">Run command →</button><button class="button button-secondary skill-history" type="button" data-id="${escapeHTML(s.id)}">Version &amp; run history</button></div></article>`).join('');
+    $$('.execute-skill').forEach(b=>b.addEventListener('click',()=>openCommandForm(b.dataset.id)));
+    $$('.skill-history').forEach(b=>b.addEventListener('click',()=>showSkillHistory(b.dataset.id)));
+  }
+  async function loadCommandRuns(){
+    const host=$('#command-run-list');if(!host)return;host.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading command history…</div>';
+    try{const data=await api('/api/command-runs');skillState.commandRuns=Array.isArray(data.commandRuns)?data.commandRuns:[];renderCommandRuns();}
+    catch(error){host.innerHTML=`<div class="ledger-empty"><b>Command history unavailable</b>${escapeHTML(error.message)}</div>`;}
+  }
+  function renderCommandRuns(){
+    const host=$('#command-run-list');if(!skillState.commandRuns.length){host.innerHTML='<div class="ledger-empty"><b>No command runs yet</b>Run an available skill to create a saved command receipt.</div>';return;}
+    host.innerHTML=skillState.commandRuns.slice(0,30).map(r=>`<div class="run-table-row"><div><b>${escapeHTML(r.skillName||skillNames[r.executor]||'Skill command')}</b><small>${escapeHTML(r.skillId||r.executor||'')}</small></div><div><span class="status-badge ${r.status==='verified'?'verified':'failed'}">${escapeHTML(r.status==='verified'?'Verified':'Failed')}</span></div><div><small>${dateTime(r.createdAt)} · ${escapeHTML(r.stepsUsed??'—')} / ${escapeHTML(r.maxSteps??'—')} steps</small></div><button class="small-action command-receipt" type="button" data-id="${escapeHTML(r.id)}">Open receipt</button></div>`).join('');
+    $$('.command-receipt').forEach(b=>b.addEventListener('click',()=>openCommandReceipt(b.dataset.id)));
+  }
+  async function showSkillHistory(id){
+    $('#command-detail-title').textContent='Skill history';$('#command-detail-content').innerHTML='<div class="loading-row"><span class="spinner"></span>Loading versions and runs…</div>';if(!commandDetailDialog.open)commandDetailDialog.showModal();
+    try{const d=await api(`/api/skills/${encodeURIComponent(id)}`);const s=d.skill;const versions=d.versions||[],runs=d.commandRuns||[];$('#command-detail-title').textContent=`${s.displayName||s.name} history`;
+      $('#command-detail-content').innerHTML=`<p class="detail-goal">${escapeHTML(s.description||'')}</p><section class="detail-section"><h3>Saved versions</h3>${versions.length?versions.map(v=>`<div class="evidence-card"><span class="evidence-check">v${escapeHTML(v.version)}</span><div><b>${escapeHTML(v.displayName||v.name)}</b><p>${escapeHTML(v.description||'')} · ${dateTime(v.createdAt)}</p></div></div>`).join(''):'<p>No prior version records.</p>'}</section><section class="detail-section"><h3>Commands on this skill</h3>${runs.length?runs.map(r=>`<div class="evidence-card"><span class="evidence-check ${r.status==='verified'?'':'fail'}">${r.status==='verified'?'✓':'!'}</span><div><b>${escapeHTML(r.status)} · ${dateTime(r.createdAt)}</b><p>${escapeHTML(r.verdict||r.error||r.scope||'No run detail')}</p><button class="small-action command-receipt" data-id="${escapeHTML(r.id)}" type="button">Open receipt</button></div></div>`).join(''):'<p>No commands recorded for this skill.</p>'}</section>`;
+      $$('.command-receipt',$('#command-detail-content')).forEach(b=>b.addEventListener('click',()=>openCommandReceipt(b.dataset.id)));
+    }catch(error){$('#command-detail-content').innerHTML=`<div class="ledger-empty"><b>History unavailable</b>${escapeHTML(error.message)}</div>`;}
+  }
+  async function openCommandForm(id){
+    let skill=skillState.skills.find(s=>String(s.id)===String(id));if(!skill)return;
+    try{await loadMissions({quiet:true});}catch{}
+    $('#command-dialog-title').textContent=`Run ${skill.displayName||skill.name}`;
+    const executor=skill.executor;let fields='',hasRunOptions=false;
+    if(executor==='fa-intake')fields='<div class="form-grid"><div class="span-2"><label for="cmd-title">Brief title</label><input id="cmd-title" required maxlength="120" placeholder="Outcome name"></div><div class="span-2"><label for="cmd-goal">Goal</label><textarea id="cmd-goal" required rows="3" maxlength="8000" placeholder="Describe the result to organize into a brief."></textarea></div><div class="span-2"><label for="cmd-criteria">Acceptance criteria <span class="optional">Optional · one per line</span></label><textarea id="cmd-criteria" rows="3" placeholder="A checkable condition"></textarea></div></div>';
+    else if(executor==='fa-verify'){
+      const options=[];for(const m of state.missions){try{const d=await api(`/api/missions/${encodeURIComponent(m.id)}/runs`);for(const r of (d.runs||[]))options.push({id:r.id,title:m.title,status:r.status});}catch{}}
+      hasRunOptions=options.length>0;fields=hasRunOptions?`<label for="cmd-run">Mission run to inspect</label><select id="cmd-run" required>${options.map(o=>`<option value="${escapeHTML(o.id)}">${escapeHTML(o.title)} · ${escapeHTML(humanStatus(o.status))} · ${escapeHTML(o.id.slice(0,8))}</option>`).join('')}</select><p class="dialog-intro">Verification checks the saved brief artifact and recorded evidence for the selected run. It does not execute or verify the mission goal.</p>`:'<div class="ledger-empty"><b>No mission runs found</b>Create and start a mission run first. This command verifies a run in your own workspace.</div>';
+    } else if(executor==='fa-research')fields='<div class="form-grid"><div class="span-2"><label for="cmd-question">Research question</label><textarea id="cmd-question" required rows="2" maxlength="2000" placeholder="What question should these supplied notes help answer?"></textarea></div><div class="span-2"><div class="command-source-head"><label>Sources you provide</label><button class="small-action" id="add-command-source" type="button">＋ Add source</button></div><div id="command-sources"><div class="command-source-row"><label>HTTPS or HTTP URL</label><input class="source-url" type="url" required placeholder="https://example.org/report"><label>What should be recorded?</label><textarea class="source-note" required maxlength="2000" rows="2" placeholder="Your note about this source"></textarea></div></div><small class="meta-caption">URLs are stored as notes and are not fetched or independently checked.</small></div></div>';
+    const suggested=executor==='fa-intake'?3:executor==='fa-verify'?2:3;
+    $('#command-form-content').innerHTML=fields?`<form id="command-form" class="command-form"><div class="dialog-intro">${escapeHTML(skill.description||'Run this bounded workflow.')}<br>Execution scope is fixed by the skill.</div>${fields}<div class="scope-row"><div><label for="cmd-budget">Step budget</label><small>Actual result and any limit failure are saved.</small></div><select id="cmd-budget"><option value="1">1 step</option><option value="2">2 steps</option><option value="3" selected>3 steps</option><option value="5">5 steps</option><option value="10">10 steps</option><option value="20">20 steps</option></select></div><div class="approval-note"><span aria-hidden="true">◎</span><span><b>Explicit command run</b><small>No external action, tool access, or permission expansion.</small></span></div><div id="command-error" class="dialog-error" role="alert" hidden></div><div class="dialog-actions"><button class="button button-quiet close-command-dialog" type="button">Cancel</button><button class="button button-primary" type="submit" ${executor==='fa-verify'&&!hasRunOptions?'disabled':''}>Run command →</button></div></form>`:'<div class="ledger-empty"><b>Run unavailable</b>This skill executor is not supported.</div>';
+    $$('.close-command-dialog').forEach(b=>b.addEventListener('click',()=>commandDialog.close()));
+    $('#add-command-source')?.addEventListener('click',()=>{const wrap=$('#command-sources');if(wrap.children.length>=8){toast('A research command supports up to eight source notes.');return;}const row=document.createElement('div');row.className='command-source-row';row.innerHTML='<div class="command-source-head"><label>Source note</label><button class="remove-source" type="button">Remove</button></div><label>HTTPS or HTTP URL</label><input class="source-url" type="url" required placeholder="https://example.org/report"><label>What should be recorded?</label><textarea class="source-note" required maxlength="2000" rows="2" placeholder="Your note about this source"></textarea>';row.querySelector('.remove-source').addEventListener('click',()=>{row.remove();$('#cmd-budget')?.dispatchEvent(new Event('source-count-change'));});wrap.appendChild(row);row.querySelector('.source-url').focus();});
+    const commandBudget=$('#cmd-budget');
+    if(commandBudget&&executor==='fa-research'){
+      const estimate=()=>{if(commandBudget.dataset.userChoice==='true')return;const need=$$('#command-sources .command-source-row').length+2;const choice=[1,2,3,5,10,20].find(n=>n>=need)||20;commandBudget.value=String(choice);};
+      commandBudget.addEventListener('change',()=>commandBudget.dataset.userChoice='true');estimate();
+      commandBudget.addEventListener('source-count-change',estimate);
+      $('#add-command-source')?.addEventListener('click',estimate);
+      $$('#command-sources .remove-source').forEach(button=>button.addEventListener('click',()=>setTimeout(estimate,0)));
+    }
+    $('#command-form')?.addEventListener('submit',e=>executeCommand(e,skill));commandDialog.showModal();
+  }
+  async function executeCommand(e,skill){
+    e.preventDefault();const form=e.currentTarget,btn=$('button[type="submit"]',form),err=$('#command-error');err.hidden=true;btn.disabled=true;btn.textContent='Running…';let input={};
+    if(skill.executor==='fa-intake'){input={title:$('#cmd-title').value.trim(),goal:$('#cmd-goal').value.trim(),acceptanceCriteria:$('#cmd-criteria').value.split('\n').map(x=>x.trim()).filter(Boolean)};if(!input.acceptanceCriteria.length)delete input.acceptanceCriteria;}
+    else if(skill.executor==='fa-verify')input={runId:$('#cmd-run').value};
+    else if(skill.executor==='fa-research'){const rows=$$('.command-source-row');input={question:$('#cmd-question').value.trim(),sources:rows.map(r=>({url:$('.source-url',r).value.trim(),note:$('.source-note',r).value.trim()}))};}
+    try{const result=await api(`/api/skills/${encodeURIComponent(skill.id)}/execute`,{method:'POST',body:JSON.stringify({input,maxSteps:Number($('#cmd-budget').value)})});commandDialog.close();await loadCommandRuns();toast(`Command saved with status: ${result.commandRun?.status||'recorded'}.`);await openCommandReceipt(result.commandRun.id);if(!$('#sources-view').hidden)await loadLedger();}
+    catch(error){err.textContent=`Command did not run: ${error.message}`;err.hidden=false;btn.disabled=false;btn.textContent='Run command →';}
+  }
+  function safeHttpUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:null;}catch{return null;}}
+  async function openCommandReceipt(id){
+    $('#command-detail-title').textContent='Command result';$('#command-detail-content').innerHTML='<div class="loading-row"><span class="spinner"></span>Loading saved receipt…</div>';if(!commandDetailDialog.open)commandDetailDialog.showModal();
+    try{const d=await api(`/api/command-runs/${encodeURIComponent(id)}`);renderCommandReceipt(d);}
+    catch(error){$('#command-detail-content').innerHTML=`<div class="ledger-empty"><b>Receipt unavailable</b>${escapeHTML(error.message)}</div>`;}
+  }
+  function renderCommandReceipt(d){
+    const r=d.commandRun||{},events=d.events||[],evidence=d.evidence||[],sources=d.sources||[],artifact=d.artifact||null;
+    $('#command-detail-title').textContent=`${r.skillName||'Skill command'} · ${r.status||'result'}`;
+    let out=`<div class="verdict-line"><b>Result:</b> ${escapeHTML(r.status||'unknown')} · ${escapeHTML(r.scope||'Bounded command')} · ${escapeHTML(r.approvalState||'')}<br>${escapeHTML(r.verdict||r.error||'No verdict recorded')}<br>${escapeHTML(r.stepsUsed??'—')} / ${escapeHTML(r.maxSteps??'—')} steps · ${dateTime(r.createdAt)}</div>`;
+    if(sources.length)out+=`<section class="detail-section"><h3>Supplied source notes</h3><p>These URLs were recorded as user-supplied notes. They were not fetched or independently validated.</p>${sources.map(s=>`<div class="source-entry"><div class="source-entry-head">${safeHttpUrl(s.url)?`<a href="${escapeHTML(safeHttpUrl(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.url)}</a>`:`<span>${escapeHTML(s.url)}</span>`}</div><p>${escapeHTML(s.note)}</p></div>`).join('')}</section>`;
+    out+=`<section class="detail-section"><h3>Activity</h3>${events.length?`<div class="event-list">${events.map(ev=>`<div class="event-item"><i class="event-bullet"></i><span>${escapeHTML(eventText(ev))}</span><time>${dateTime(ev.createdAt)}</time></div>`).join('')}</div>`:'<p>No events were recorded.</p>'}</section>`;
+    out+=`<section class="detail-section"><h3>Evidence</h3>${evidence.length?evidence.map(ev=>`<div class="evidence-card"><span class="evidence-check ${ev.passed?'':'fail'}">${ev.passed?'✓':'!'}</span><div><b>${escapeHTML(ev.check)}</b><p>${escapeHTML(ev.detail)}</p></div></div>`).join(''):'<p>No evidence was recorded for this command.</p>'}</section>`;
+    out+=`<section class="detail-section"><h3>Artifact</h3>${artifact?.content?`<p class="artifact-meta">${escapeHTML(artifact.filename||'Artifact')} · ${escapeHTML(artifact.mediaType||'text')} ${artifact.sha256?`· SHA-256 ${escapeHTML(artifact.sha256)}`:''}</p><pre class="artifact-box">${escapeHTML(artifact.content)}</pre>`:'<p>No artifact was produced.</p>'}</section>`;
+    $('#command-detail-content').innerHTML=out;
+  }
+  $('#refresh-skills').addEventListener('click',loadSkills);
+  $('#refresh-sources').addEventListener('click',loadLedger);
+  async function loadLedger(){
+    const sourceHost=$('#source-ledger'),evidenceHost=$('#evidence-ledger');sourceHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading source ledger…</div>';evidenceHost.innerHTML='<div class="loading-row"><span class="spinner"></span>Loading evidence…</div>';
+    try{
+      const [commandResult,missionResult]=await Promise.all([api('/api/command-runs'),api('/api/missions')]);const commandRuns=commandResult.commandRuns||[],missions=missionResult.missions||[];
+      let detailFailures=0,historyFailures=0;
+      const commandDetails=await Promise.all(commandRuns.map(async r=>{try{return await api(`/api/command-runs/${encodeURIComponent(r.id)}`)}catch{detailFailures++;return null}}));
+      const sourceRows=[];const evidenceRows=[];
+      commandDetails.filter(Boolean).forEach(d=>{const r=d.commandRun||{};(d.sources||[]).forEach(s=>sourceRows.push({source:s,run:r}));(d.evidence||[]).forEach(ev=>evidenceRows.push({evidence:ev,run:r,kind:'command'}));});
+      const missionRuns=[];for(const mission of missions){try{const data=await api(`/api/missions/${encodeURIComponent(mission.id)}/runs`);for(const run of (data.runs||[]))missionRuns.push({run,mission});}catch{historyFailures++;}}
+      const terminalRuns=missionRuns.filter(x=>['verified','failed','cancelled'].includes(x.run.status));
+      const missionDetails=await Promise.all(terminalRuns.map(async x=>{try{return {...x,detail:await api(`/api/runs/${encodeURIComponent(x.run.id)}`)}}catch{detailFailures++;return {...x,detail:null}}}));
+      missionDetails.filter(x=>x.detail).forEach(x=>(x.detail.evidence||[]).forEach(ev=>evidenceRows.push({evidence:ev,run:x.run,mission:x.mission,kind:'mission'})));
+      sourceRows.sort((a,b)=>new Date(b.run.createdAt)-new Date(a.run.createdAt));evidenceRows.sort((a,b)=>new Date(b.evidence.createdAt||b.run.createdAt)-new Date(a.evidence.createdAt||a.run.createdAt));
+      sourceHost.innerHTML=sourceRows.length?sourceRows.map(({source:s,run:r})=>{const href=safeHttpUrl(s.url);return `<article class="source-entry"><div class="source-entry-head">${href?`<a href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.url)}</a>`:`<span>${escapeHTML(s.url)}</span>`}<span class="status-badge neutral">Supplied note</span></div><p>${escapeHTML(s.note)}</p><div class="source-meta"><span>${escapeHTML(r.skillName||'Research command')}</span><span>${dateTime(r.createdAt)}</span><span>Not fetched or independently checked</span><button class="small-action command-receipt" type="button" data-id="${escapeHTML(r.id)}">Open receipt</button></div></article>`}).join(''):'<div class="ledger-empty"><b>No research source notes recorded</b>Run the supplied source notes command to add URLs and notes to this ledger.</div>';
+      evidenceHost.innerHTML=evidenceRows.length?evidenceRows.map(({evidence:ev,run,mission,kind})=>`<article class="evidence-entry"><div class="source-entry-head"><b>${escapeHTML(ev.check||'Evidence check')}</b><span class="status-badge ${ev.passed?'verified':'failed'}">${ev.passed?'Passed':'Failed'}</span></div><p>${escapeHTML(ev.detail||'')}</p><div class="source-meta"><span>${kind==='mission'?'Mission brief':'Skill command'} · ${escapeHTML(mission?.title||run.skillName||run.executor||'Run')}</span><span>${dateTime(ev.createdAt||run.createdAt)}</span>${kind==='mission'?`<button class="small-action mission-receipt" type="button" data-id="${escapeHTML(run.missionId)}">Open mission</button>`:`<button class="small-action command-receipt" type="button" data-id="${escapeHTML(run.id)}">Open command receipt</button>`}</div></article>`).join(''):'<div class="ledger-empty"><b>No evidence records available</b>Verification checks will appear here after a command or mission brief run records them.</div>';
+      $$('.command-receipt',sourceHost).forEach(b=>b.addEventListener('click',()=>openCommandReceipt(b.dataset.id)));
+      $$('.command-receipt',evidenceHost).forEach(b=>b.addEventListener('click',()=>openCommandReceipt(b.dataset.id)));
+      $$('.mission-receipt',evidenceHost).forEach(b=>b.addEventListener('click',()=>openDetail(b.dataset.id)));
+      if(missionRuns.some(x=>activeStatuses.has(x.run.status)))evidenceHost.insertAdjacentHTML('afterbegin','<div class="verdict-line">Active mission runs are omitted from this ledger until checks are recorded. “Not yet checked” is not a pass.</div>');
+      if(detailFailures||historyFailures){const warning=`Some records could not be loaded (${detailFailures} detail${detailFailures===1?'':'s'}, ${historyFailures} mission histor${historyFailures===1?'y':'ies'}). The ledgers may be incomplete.`;sourceHost.insertAdjacentHTML('afterbegin',`<div class="verdict-line" role="status">${escapeHTML(warning)}</div>`);evidenceHost.insertAdjacentHTML('afterbegin',`<div class="verdict-line" role="status">${escapeHTML(warning)}</div>`);}
+    }catch(error){sourceHost.innerHTML=`<div class="ledger-empty"><b>Source ledger unavailable</b>${escapeHTML(error.message)}</div>`;evidenceHost.innerHTML=`<div class="ledger-empty"><b>Evidence ledger unavailable</b>${escapeHTML(error.message)}</div>`;}
+  }
   $('#refresh-missions').addEventListener('click',()=>loadMissions());
-  $('#theme-toggle').addEventListener('click',()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';$('#theme-label').textContent=light?'Light':'Dark';try{localStorage.setItem('fa-theme',light?'light':'dark')}catch{}});
+  function toggleTheme(){const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';$('#theme-label').textContent=light?'Light':'Dark';try{localStorage.setItem('fa-theme',light?'light':'dark')}catch{}}
+  $('#theme-toggle').addEventListener('click',toggleTheme);$('#theme-toggle-top').addEventListener('click',toggleTheme);
   try {const theme=localStorage.getItem('fa-theme');if(theme==='light'){document.documentElement.dataset.theme='light';$('#theme-label').textContent='Light';}}catch{}
   const now=new Date();$('#today-label').textContent=now.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
   health();loadMissions();setInterval(health,30000);

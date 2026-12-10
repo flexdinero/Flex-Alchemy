@@ -12,21 +12,22 @@
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div class="shell">
     <aside class="rail" aria-label="Primary navigation">
-      <a class="brand" href="#" aria-label="Flex Alchemy home"><span class="brand-mark" aria-hidden="true">fa</span><span>flex<span class="brand-light">alchemy</span></span></a>
-      <div class="workspace-switch"><span class="workspace-avatar">F</span><span><b>Founder workspace</b><small>Standalone SaaS</small></span><span class="chevron" aria-hidden="true">⌄</span></div>
+      <a class="brand" href="#overview" data-view="overview" aria-label="Flex Alchemy home"><span class="brand-mark" aria-hidden="true">fa</span><span>flex<span class="brand-light">alchemy</span></span></a>
+      <div class="workspace-switch"><span class="workspace-avatar">F</span><span><b>Founder workspace</b><small>Standalone SaaS</small></span></div>
       <nav class="nav-list">
-        <a class="nav-item active" href="#overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span>Overview</a>
-        <a class="nav-item" href="#missions"><span class="nav-icon" aria-hidden="true">◇</span>Missions<span class="nav-count" id="mission-count">0</span></a>
-        <a class="nav-item" href="#evidence"><span class="nav-icon" aria-hidden="true">⌁</span>Evidence</a>
+        <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span>Overview</button>
+        <button class="nav-item" type="button" data-view="missions"><span class="nav-icon" aria-hidden="true">◇</span>Missions<span class="nav-count" id="mission-count">0</span></button>
+        <button class="nav-item" type="button" data-view="skills"><span class="nav-icon" aria-hidden="true">⌘</span>Skills &amp; Commands</button>
+        <button class="nav-item" type="button" data-view="sources"><span class="nav-icon" aria-hidden="true">⌁</span>Sources &amp; Evidence</button>
       </nav>
       <div class="rail-spacer"></div>
       <div class="rail-status"><span class="pulse-dot"></span><span><b>Private workspace</b><small id="connection-label">Checking connection…</small></span></div>
       <button class="nav-item theme-button" id="theme-toggle" type="button"><span class="nav-icon" aria-hidden="true">◐</span>Appearance<span class="theme-choice" id="theme-label">Dark</span></button>
-      <div class="profile"><span class="profile-avatar">F</span><span><b>Founder</b><small>Workspace owner</small></span><button class="more-button" aria-label="Account options" type="button">···</button></div>
+      <div class="profile"><span class="profile-avatar">F</span><span><b>Founder</b><small>Workspace owner</small></span></div>
     </aside>
 
     <main id="main" class="main-content">
-      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><b>Overview</b></div><div class="top-actions"><span class="today-label" id="today-label"></span><button class="icon-button" aria-label="Help and guidance" type="button">?</button><span class="top-avatar" aria-hidden="true">F</span></div></header>
+      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><b id="breadcrumb-title">Overview</b></div><div class="top-actions"><span class="today-label" id="today-label"></span><button class="icon-button theme-top" id="theme-toggle-top" aria-label="Toggle light or dark appearance" type="button">◐</button><button class="icon-button" id="help-button" aria-label="Help and guidance" type="button">?</button><span class="top-avatar" aria-hidden="true">F</span></div></header>
       <div class="page-wrap" id="overview">
         <div class="page-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span>YOUR WORKSPACE</p><h1>Good work starts with<br class="mobile-break"> a clear outcome.</h1><p class="intro">Give Alchemy a bounded mission. Review the brief, start a sandbox run, and inspect the evidence it produces.</p></div><div class="heading-meta"><span class="live-indicator"><i></i>Workspace ready</span><span class="meta-caption">Actions stay in your control</span></div></div>
 
@@ -40,7 +41,7 @@
         <div class="content-grid">
           <section class="panel mission-panel" id="missions" aria-labelledby="missions-title">
             <div class="panel-header"><div><div class="section-kicker">WORK QUEUE</div><h2 id="missions-title">Missions</h2></div><button class="button button-primary" id="new-mission"><span aria-hidden="true">＋</span> New mission</button></div>
-            <div class="filter-row"><span class="filter-label">Recent work</span><button class="filter-button" type="button" aria-label="Filter missions">All missions <span aria-hidden="true">⌄</span></button></div>
+            <div class="filter-row"><span class="filter-label">Recent work</span><span class="filter-label" id="mission-total-label"></span></div>
             <div id="mission-list" class="mission-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading workspace…</div></div>
             <div class="panel-footer"><span id="queue-footnote">Missions and runs are loaded from this workspace.</span><button class="text-button" id="refresh-missions" type="button">Refresh <span aria-hidden="true">↻</span></button></div>
           </section>
@@ -51,6 +52,17 @@
           </aside>
         </div>
         <footer class="page-footer"><span>Flex Alchemy <span class="footer-dot">·</span> Standalone founder workspace</span><span>Bounded brief workflow <span class="footer-dot">·</span> No external goal execution</span></footer>
+      </div>
+      <div class="page-wrap extra-view" id="skills-view" hidden>
+        <div class="page-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span>REUSABLE WORKFLOWS</p><h1>Skills &amp; Commands</h1><p class="intro">Run bounded workflows with clear inputs, fixed permissions, and a saved result. These commands draft and verify text only.</p></div></div>
+        <section class="panel view-panel"><div class="panel-header"><div><div class="section-kicker">AVAILABLE SKILLS</div><h2>Skill registry</h2></div><button class="button button-primary" id="new-skill-button" type="button">＋ Create skill</button></div><div class="skill-grid" id="skill-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading skills…</div></div></section>
+        <section class="panel view-panel command-history-panel"><div class="panel-header"><div><div class="section-kicker">PERSISTED ACTIVITY</div><h2>Recent command runs</h2></div><button class="text-button" id="refresh-skills" type="button">Refresh ↻</button></div><div id="command-run-list" class="table-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading command history…</div></div></section>
+        <div class="scope-banner"><span aria-hidden="true">◎</span><div><b>Fixed execution boundaries</b><p>Built-in commands can draft an intake brief, inspect a mission’s own brief evidence, or organize source notes you provide. Research sources are not fetched or independently validated. No arbitrary code or external actions are enabled.</p></div></div>
+      </div>
+      <div class="page-wrap extra-view" id="sources-view" hidden>
+        <div class="page-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span>TRACEABLE INPUTS</p><h1>Sources &amp; Evidence</h1><p class="intro">Review supplied research notes and recorded verification checks with their linked command or mission run.</p></div><button class="button button-secondary" id="refresh-sources" type="button">Refresh ledger ↻</button></div>
+        <section class="panel view-panel"><div class="panel-header"><div><div class="section-kicker">SOURCE LEDGER</div><h2>Research notes</h2></div></div><div id="source-ledger" class="ledger-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading source ledger…</div></div><div class="panel-footer"><span>Sources are supplied by you and stored as notes; Alchemy does not fetch them.</span></div></section>
+        <section class="panel view-panel"><div class="panel-header"><div><div class="section-kicker">CHECK RESULTS</div><h2>Verification evidence</h2></div></div><div id="evidence-ledger" class="ledger-list" aria-live="polite"><div class="loading-row"><span class="spinner"></span>Loading evidence…</div></div></section>
       </div>
     </main>
   </div>
@@ -72,6 +84,24 @@
   <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-title">
     <div class="detail-shell"><div class="dialog-top"><div><div class="section-kicker" id="detail-kicker">MISSION DETAILS</div><h2 id="detail-title">Mission</h2></div><button class="icon-button close-detail" type="button" aria-label="Close mission details">×</button></div><div id="detail-content"><div class="loading-row"><span class="spinner"></span>Loading mission…</div></div></div>
   </dialog>
+  <dialog class="mission-dialog" id="skill-dialog" aria-labelledby="skill-dialog-title">
+    <form id="skill-form" method="dialog">
+      <div class="dialog-top"><div><div class="section-kicker">CUSTOM SKILL</div><h2 id="skill-dialog-title">Add a reusable skill</h2></div><button class="icon-button close-skill-dialog" type="button" aria-label="Close dialog">×</button></div>
+      <p class="dialog-intro">A skill is a named version of one supported bounded workflow. It cannot add new tools or permissions.</p>
+      <label for="skill-name">Skill identifier <span class="required">Required · lowercase slug</span></label><input id="skill-name" name="name" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="60" placeholder="e.g. weekly-intake">
+      <label for="skill-display-name">Display name <span class="required">Required</span></label><input id="skill-display-name" name="displayName" required maxlength="100" placeholder="Weekly intake brief">
+      <label for="skill-description">Description <span class="required">Required</span></label><textarea id="skill-description" name="description" required maxlength="1000" rows="3" placeholder="What repeatable outcome does this skill support?"></textarea>
+      <label for="skill-executor">Bounded workflow</label><select id="skill-executor" name="executor"><option value="fa-intake">Draft an intake brief</option><option value="fa-verify">Verify a mission brief</option><option value="fa-research">Organize supplied research notes</option></select>
+      <div class="dialog-error" id="skill-form-error" role="alert" hidden></div><div class="dialog-actions"><button class="button button-quiet close-skill-dialog" type="button">Cancel</button><button class="button button-primary" id="skill-submit" type="submit">Create skill version →</button></div>
+    </form>
+  </dialog>
+  <dialog class="detail-dialog" id="command-dialog" aria-labelledby="command-dialog-title">
+    <div class="detail-shell"><div class="dialog-top"><div><div class="section-kicker">BOUNDED COMMAND</div><h2 id="command-dialog-title">Run skill</h2></div><button class="icon-button close-command-dialog" type="button" aria-label="Close dialog">×</button></div><div id="command-form-content"></div></div>
+  </dialog>
+  <dialog class="detail-dialog" id="command-detail-dialog" aria-labelledby="command-detail-title">
+    <div class="detail-shell"><div class="dialog-top"><div><div class="section-kicker">SAVED COMMAND RECEIPT</div><h2 id="command-detail-title">Command result</h2></div><button class="icon-button close-command-detail" type="button" aria-label="Close command result">×</button></div><div id="command-detail-content"></div></div>
+  </dialog>
+  <dialog class="mission-dialog" id="help-dialog" aria-labelledby="help-title"><div class="detail-shell"><div class="dialog-top"><div><div class="section-kicker">WORKSPACE GUIDE</div><h2 id="help-title">What this workspace can do</h2></div><button class="icon-button close-help" type="button" aria-label="Close help">×</button></div><p class="dialog-intro">Create a mission brief, review its scope, then explicitly start a local sandbox run. A verified result confirms the brief was preserved and its artifact passed checks; it does not mean the requested mission was executed.</p><p class="dialog-intro">Skills are limited to intake drafting, verification of a mission’s own brief, and organizing source notes that you provide. Research URLs are recorded as notes and are not fetched.</p><button class="button button-secondary close-help" type="button">Close</button></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js" defer></script>
 </body>
